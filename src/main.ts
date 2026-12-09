@@ -1,12 +1,20 @@
 import './styles.css';
+import { putAudio, getAudio, deleteAudio, clearAudio, persistStorage, type AudioRecord } from './db';
+import { Recorder, recordingSupported, checkMic } from './recorder';
 
-/* いきものに きいて みよう — 試作（prototype_index.html）からの移植（P0-1）。
-   フローと見た目は試作のまま。録音（P0-2）・読み上げ（P0-3）・PWA（P0-4）・
-   ZIP書き出し（P0-5）・研究者画面の入口変更（P0-6）・再開（P0-7）は後続で対応する。
+/* いきものに きいて みよう — 試作（prototype_index.html）からの移植。
+   P0-1: フローと見た目を試作のまま移植。
+   P0-2: 録音を getUserMedia + MediaRecorder + IndexedDB で実装（このファイルで統合）。
+   読み上げ（P0-3）・PWA（P0-4）・ZIP書き出し（P0-5）・研究者画面の入口変更（P0-6）・
+   再開（P0-7）は後続で対応する。
 
-   ※ window.claude.use(...) は claude.ai のアーティファクト実行環境専用の API。
-     素の配信環境では存在しないため DICT / TTS は null のまま動く（試作どおり degrade する）。
-     録音・読み上げは後続P0で getUserMedia / MediaRecorder / speechSynthesis に置き換える。 */
+   ※ window.claude.use('tts') は claude.ai のアーティファクト実行環境専用の API。
+     素の配信環境では存在しないため TTS は null のまま（読み上げボタンは隠れる）。P0-3 で
+     speechSynthesis に置き換える。録音は P0-2 で素の MediaRecorder に置き換え済み。 */
+
+/* 1回の録音の安全上限（ミリ秒）。指示書 9 章で上限時間は未決（目安2分）のため、
+   暴走防止の安全弁として 3 分で自動停止する。確定したらここを調整する。 */
+const MAX_REC_MS = 180000;
 
 // ---- 試作にあわせた最小の型（データ構造は指示書 6 章に準拠） ------------------
 declare global {
@@ -60,8 +68,10 @@ const OP: Record<string, any> = {
 let store: any = { pid: '', sessions: [] };
 try { const raw = localStorage.getItem(KEY); if (raw) store = Object.assign(store, JSON.parse(raw)); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
+persistStorage(); // 保存が消えにくくなるよう永続化を要求（結果は使わない）
 
-const S: any = { screen: 'intro', setStep: 0, cmp: false, memo: null, memoPen: PENS[0], err: '', jtool: 'start', creature: null, howto: false, listening: false, partial: '', noMic: false, confirmReset: false, timer: null };
+const S: any = { screen: 'intro', setStep: 0, cmp: false, memo: null, memoPen: PENS[0], err: '', jtool: 'start', creature: null, howto: false, confirmReset: false, timer: null,
+  recording: false, recStartAt: 0, recErr: '', micDenied: false, micCheck: '' };
 const app = document.getElementById('app')!;
 const esc = (v: any) => String(v ?? '').replace(/[&<>"']/g, (c: string) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
 const sess = () => { const s = store.sessions[store.sessions.length - 1]; return s && !s.endedAt ? s : null; };
@@ -216,13 +226,19 @@ const V: Record<string, () => string> = {
   },
   rec() {
     const r = run(), done = r.trials.filter((t: any) => t.rating);
-    const mic = DICT && !S.noMic
-      ? `<button class="mic${S.listening ? ' on' : ''}" data-act="mic" id="micbtn" aria-pressed="${S.listening}"><svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="3" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="miclabel">${S.listening ? 'おわったら タッチ' : 'タッチして はなす'}</span></button>`
-      : `<button class="mic" disabled aria-disabled="true" style="opacity:.55"><svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="3" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>ろくおん（じゅんびちゅう）</button><p class="sample">この試作では録音できません（Claude Code版で対応）。子どもの話を下に入力してください。</p>`;
+    const micSvg = `<svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="3" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+    const canRec = recordingSupported() && !S.micDenied;
+    const mic = canRec
+      ? `<button class="mic${S.recording ? ' on' : ''}" data-act="recToggle" id="micbtn" aria-pressed="${S.recording}">${micSvg}<span id="miclabel">${S.recording ? 'おわったら タッチ' : 'タッチして はなす'}</span>${S.recording ? '<span class="rectime" id="rectime">0:00</span>' : ''}</button>${S.recErr ? `<p class="err" role="alert">${esc(S.recErr)}</p>` : ''}`
+      : `<button class="mic" disabled aria-disabled="true" style="opacity:.55">${micSvg}${S.micDenied ? 'マイクが つかえません' : 'ろくおん できません'}</button><p class="sample">${S.micDenied ? 'マイクが きょかされて いません。おとなの かたが したに かいて ください。' : 'この ブラウザでは ろくおん できません。おとなの かたが したに かいて ください。'}</p>`;
+    const audio = r.reflect.audio || [];
+    const clips = audio.length
+      ? `<div class="cliplist">${audio.map((a: any, i: number) => `<div class="clip"><span class="sub" style="flex:none">${i + 1}</span><audio controls preload="none" data-audio-id="${esc(a.id)}"></audio><button class="ghost" data-act="delAudio" data-v="${esc(a.id)}" aria-label="この ろくおんを けす">けす</button></div>`).join('')}</div>`
+      : '';
     return top(false) + `<main class="stage"><div class="panel"><p class="sub">きょう ためした こと</p><div class="hist" style="flex-wrap:wrap">${done.map((t: any) => `<div class="th">${mapSVG(t, { pred: true, res: true, cls: '' })}${t.n}かいめ</div>`).join('')}</div></div>
     <div class="panel"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><p class="q" style="flex:1">${RECQ}</p>${TTS ? `<button class="ghost" data-act="speak" aria-label="しつもんを よみあげる" style="flex:none"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>` : ''}</div>
-    <p class="sub">ちずを みながら、おもいついた ことを はなしてね。せいかいは ないよ。</p>${mic}
-    <textarea data-field="recText" id="ftext" rows="3" placeholder="はなした こと" aria-label="はなした こと">${esc(r.reflect.text)}</textarea>
+    <p class="sub">ちずを みながら、おもいついた ことを はなしてね。せいかいは ないよ。なんかいでも とりなおせるよ。</p>${mic}${clips}
+    <textarea data-field="recText" id="ftext" rows="3" placeholder="はなした こと（おとなが かくよう）" aria-label="はなした こと">${esc(r.reflect.text)}</textarea>
     <label class="note">大人のメモ（表情・しぐさ・聞き返したことなど）<input data-field="recNote" value="${esc(r.reflect.note)}"></label>
     <button class="big" data-act="recDone">きろく できた！</button></div></main>`;
   },
@@ -239,6 +255,7 @@ const V: Record<string, () => string> = {
     return `<main class="adult"><div class="row"><button class="ghost" data-act="toIntro">もどる</button><h2 style="margin:0">記録（研究者用）</h2></div>
     <label>参加者ID（つぎに始める回から記録されます）<input data-field="pid" value="${esc(store.pid)}" placeholder="C01"></label>
     <p class="sample">記録はこのiPadのブラウザの中にだけ保存されます。毎回終わったら下のボタンでコピーして書き出してください。</p>
+    <div class="row"><button class="ghost" data-act="checkMic">マイクを確認</button><span class="sub">${{ '': '準備のときに一度押して、マイクの使用を許可しておいてください（録音に必要）。', checking: '確認中…', ok: '✓ マイクは使えます。', denied: '✗ マイクが許可されていません。iPadの設定＞Safari（またはこのアプリ）＞マイク を確認してください。', error: '✗ このブラウザでは録音できません（HTTPS接続か確認してください）。' }[S.micCheck] || ''}</span></div>
     <div class="scroll"><table><thead><tr><th>ID</th><th>開始</th><th>生き物</th><th>パーツ</th><th>試行</th><th>評価の並び</th><th>変えたこと</th><th>終わり方</th><th>わかったこと</th><th>大人メモ</th><th>目安</th><th>判定</th></tr></thead><tbody>
     ${runs.map(({ s, r }: any) => { const a = stageAuto(r), d = r.trials.filter((t: any) => t.rating); return `<tr><td>${esc(s.pid)}</td><td>${new Date(r.startedAt).toLocaleString('ja-JP')}</td><td>${CREATURES[r.creature].name}</td><td>${PARTS[r.part].name}</td><td>${d.length}</td><td>${d.map((t: any) => ({ hit: '○', near: '△', miss: '×' } as Record<string, string>)[t.rating]).join(' ')}</td><td>${esc(d.flatMap((t: any) => t.changes).join(' '))}</td><td>${r.reflect ? (r.reflect.endReason === 'understood' ? 'わかった' : 'ここまで') : '途中'}</td><td>${esc(r.reflect && r.reflect.text)}</td><td>${esc(r.reflect && r.reflect.note)}</td><td>${a.st === null ? '—' : a.st}</td><td><select data-rid="${r.id}"><option value="">未</option>${STAGE.map((x, k) => `<option value="${k}" ${String(r.stageFinal) === String(k) ? 'selected' : ''}>${k}</option>`).join('')}</select></td></tr>`; }).join('') || '<tr><td colspan="12">まだ記録はありません</td></tr>'}
     </tbody></table></div>
@@ -277,6 +294,7 @@ function howtoView() {
 
 function render() {
   clearInterval(S.timer);
+  if (recTimer) { clearInterval(recTimer); recTimer = null; }
   app.innerHTML = V[S.screen]() + (S.memo ? memoView() : '') + (S.howto ? howtoView() : '');
   const d = document.getElementById('draw');
   if (d) bindDraw(d, S.screen === 'yosou' ? tri().pred : tri().res, S.screen === 'yosou' ? '#222222' : '#2b8fd6', 2.4, S.screen === 'yosou' ? 'pred' : 'res');
@@ -285,6 +303,21 @@ function render() {
   if (S.screen === 'kansatsu') {
     const el = document.getElementById('timer');
     S.timer = setInterval(() => { const s = Math.floor((Date.now() - tri().obsStart) / 1000); if (el) el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 1000);
+  }
+  if (S.screen === 'rec') {
+    hydrateAudio();
+    if (S.recording) {
+      const el = document.getElementById('rectime');
+      const tick = () => {
+        const ms = Date.now() - S.recStartAt;
+        if (el) el.textContent = fmtTime(ms);
+        if (ms >= MAX_REC_MS && S.recording) stopRecording(); // 安全上限で自動停止
+      };
+      tick();
+      recTimer = setInterval(tick, 500) as any;
+    }
+  } else {
+    revokeAllAudio();
   }
 }
 function bindDraw(svg: any, arr: any[], color: string | null, width: number, kind: string) {
@@ -327,21 +360,37 @@ const ACT: Record<string, (v?: any) => void> = {
   jtool(v) { S.jtool = v; render(); },
   bug(v) { tri().bug = v; ev('bug', { v }); render(); },
   junbiDone() { go('yosou'); },
-  toRec(v) { const r = run(); r.reflect = r.reflect || { text: '', note: '' }; r.reflect.endReason = v; ev('toRec', { reason: v }); go('rec'); speakQ(); },
-  mic() {
-    if (!DICT) return;
-    if (S.listening) { DICT.stop().catch(() => {}); return; }
-    try { if (TTS) TTS.stop(); } catch (e) {}
-    DICT.start().catch((e: any) => { if (String(e && (e.code || e.message || e)).includes('not_granted')) { S.noMic = true; render(); } });
+  toRec(v) { const r = run(); r.reflect = r.reflect || { text: '', note: '', audio: [] }; if (!r.reflect.audio) r.reflect.audio = []; r.reflect.endReason = v; ev('toRec', { reason: v }); go('rec'); speakQ(); },
+  async recToggle() {
+    if (!REC) REC = new Recorder();
+    if (S.recording) { await stopRecording(); return; }
+    try {
+      await REC.start();
+      S.recording = true; S.recStartAt = Date.now(); S.recErr = '';
+      ev('audioStart', {}); render();
+    } catch (e: any) {
+      const name = e && (e.name || '');
+      if (name === 'NotAllowedError' || name === 'SecurityError') S.micDenied = true;
+      else S.recErr = 'ろくおんを はじめられませんでした';
+      S.recording = false; render();
+    }
+  },
+  delAudio(v) { removeAudio(v); },
+  async checkMic() {
+    S.micCheck = 'checking'; render();
+    const r = await checkMic();
+    S.micCheck = r;
+    if (r === 'ok') S.micDenied = false; else if (r === 'denied') S.micDenied = true;
+    render();
   },
   speak() { speakQ(); },
-  recDone() { if (S.listening && DICT) DICT.stop().catch(() => {}); ev('recDone', {}); go('parts'); },
+  async recDone() { if (S.recording) await stopRecording(); ev('recDone', {}); go('parts'); },
   memo() { S.memo = { strokes: [], stamps: [], text: '' }; render(); },
   memoPen(v) { S.memoPen = v; render(); },
   stamp(v) { const a = S.memo.stamps, i = a.indexOf(v); i < 0 ? a.push(v) : a.splice(i, 1); render(); },
   memoClose() { S.memo = null; render(); },
   memoSave() { const m = S.memo; if (m.strokes.length || m.stamps.length || m.text.trim()) { run().memos.push(Object.assign({ t: Date.now(), trial: tri().n }, m)); ev('memo', { stamps: m.stamps }); } S.memo = null; render(); },
-  endAsk() { S.back = S.screen; ev('endAsk', {}); S.screen = 'release'; render(); },
+  endAsk() { if (S.recording) abortRecording(); S.back = S.screen; ev('endAsk', {}); S.screen = 'release'; render(); },
   backFromEnd() { S.screen = S.back || 'creature'; render(); },
   released() { const s = sess(); if (s) { s.released = Date.now(); s.endedAt = Date.now(); save(); } S.screen = 'bye'; render(); },
   toIntro() { S.screen = 'intro'; S.creature = null; S.confirmReset = false; render(); },
@@ -361,7 +410,7 @@ const ACT: Record<string, (v?: any) => void> = {
   },
   resetAsk() { S.confirmReset = true; render(); },
   resetNo() { S.confirmReset = false; render(); },
-  resetYes() { store.sessions = []; save(); S.confirmReset = false; render(); }
+  resetYes() { store.sessions = []; save(); clearAudio().catch(() => {}); revokeAllAudio(); S.confirmReset = false; render(); }
 };
 
 app.addEventListener('click', e => {
@@ -393,23 +442,90 @@ app.addEventListener('change', e => {
   for (const s of store.sessions) { const r = s.runs.find((x: any) => x.id === rid); if (r) { r.stageFinal = target.value === '' ? null : Number(target.value); save(); } }
 });
 
-let DICT: any = null, TTS: any = null;
-function speakQ() { if (TTS && S.screen === 'rec') TTS.speak(RECQ, { rate: 0.9 }).catch(() => {}); }
-function updTalk() {
-  const r = S.screen === 'rec' ? run() : null;
-  const ta = document.getElementById('ftext') as HTMLTextAreaElement | null; if (ta && r) ta.value = r.reflect.text + (S.partial ? (r.reflect.text ? ' ' : '') + S.partial : '');
-  const b = document.getElementById('micbtn'), l = document.getElementById('miclabel');
-  if (b) { b.classList.toggle('on', S.listening); b.setAttribute('aria-pressed', S.listening); }
-  if (l) l.textContent = S.listening ? 'おわったら タッチ' : 'タッチして はなす';
+// ---- 録音（P0-2）の実行まわり --------------------------------------------
+let REC: Recorder | null = null;
+let recTimer: number | null = null;
+const audioUrls = new Map<string, string>(); // 再生用の objectURL キャッシュ（id -> URL）
+
+function fmtTime(ms: number): string {
+  const s = Math.floor(ms / 1000);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 }
+
+async function stopRecording() {
+  if (recTimer) { clearInterval(recTimer); recTimer = null; }
+  if (!REC) { S.recording = false; render(); return; }
+  const res = await REC.stop();
+  S.recording = false;
+  if (res && res.blob && res.blob.size > 0) {
+    const r = run(), s = sess();
+    if (r && r.reflect) {
+      r.reflect.audio = r.reflect.audio || [];
+      const id = 'a' + Date.now();
+      const seq = r.reflect.audio.length + 1;
+      const t = Date.now();
+      try {
+        const rec: AudioRecord = { id, blob: res.blob, mime: res.mime, sessionId: s ? s.id : '', runId: r.id, seq, durationMs: res.durationMs, t };
+        await putAudio(rec);
+        r.reflect.audio.push({ id, mime: res.mime, durationMs: res.durationMs, t, seq });
+        ev('audioSave', { id, mime: res.mime, durationMs: res.durationMs });
+        save();
+      } catch (e) {
+        S.recErr = 'ろくおんの ほぞんに しっぱいしました';
+      }
+    }
+  }
+  render();
+}
+
+function abortRecording() {
+  if (recTimer) { clearInterval(recTimer); recTimer = null; }
+  if (REC) REC.abort();
+  S.recording = false;
+}
+
+async function removeAudio(id: string) {
+  const r = run();
+  if (r && r.reflect && r.reflect.audio) r.reflect.audio = r.reflect.audio.filter((a: any) => a.id !== id);
+  const url = audioUrls.get(id);
+  if (url) { URL.revokeObjectURL(url); audioUrls.delete(id); }
+  try { await deleteAudio(id); } catch (e) {}
+  ev('audioDel', { id }); save(); render();
+}
+
+/* rec 画面の <audio data-audio-id> に、IndexedDB から読んだ Blob の objectURL を割り当てる。
+   再描画のたびに不要になった URL は破棄する。 */
+async function hydrateAudio() {
+  const els = Array.from(app.querySelectorAll('audio[data-audio-id]')) as HTMLAudioElement[];
+  const needed = new Set<string>();
+  for (const el of els) {
+    const id = el.dataset.audioId!;
+    needed.add(id);
+    let url = audioUrls.get(id);
+    if (!url) {
+      const rec = await getAudio(id);
+      if (!rec) continue;
+      url = URL.createObjectURL(rec.blob);
+      audioUrls.set(id, url);
+    }
+    if (el.getAttribute('src') !== url) el.setAttribute('src', url);
+  }
+  for (const [id, url] of Array.from(audioUrls.entries())) {
+    if (!needed.has(id)) { URL.revokeObjectURL(url); audioUrls.delete(id); }
+  }
+}
+
+function revokeAllAudio() {
+  if (!audioUrls.size) return;
+  for (const url of audioUrls.values()) URL.revokeObjectURL(url);
+  audioUrls.clear();
+}
+
+// ---- 読み上げ（P0-3 で speechSynthesis に置き換え予定） --------------------
+let TTS: any = null;
+function speakQ() { if (TTS && S.screen === 'rec') TTS.speak(RECQ, { rate: 0.9 }).catch(() => {}); }
 if (window.claude && typeof window.claude.use === 'function') {
-  window.claude.use('dictation').then((d: any) => {
-    DICT = d; if (!d) return;
-    d.onPartial(({ text }: any) => { S.partial = text || ''; updTalk(); });
-    d.onFinal(({ text }: any) => { const r = run(); if (r && r.reflect && text) { r.reflect.text = (r.reflect.text ? r.reflect.text + ' ' : '') + text; ev('speech', { chars: text.length }); save(); } S.partial = ''; updTalk(); });
-    d.onState(({ state }: any) => { S.listening = state === 'listening'; if (!S.listening) S.partial = ''; updTalk(); });
-    if (S.screen === 'rec') render();
-  }).catch(() => {});
   window.claude.use('tts').then((t: any) => { TTS = t; if (S.screen === 'rec') render(); }).catch(() => {});
 }
+
 render();

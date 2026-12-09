@@ -77,6 +77,10 @@ input,textarea,select{font:inherit;font-size:18px;color:var(--ink);background:va
 .howto li b{width:34px;height:34px;border-radius:50%;background:var(--yellow);color:#222;display:flex;align-items:center;justify-content:center}
 .mic{min-height:130px;border-radius:28px;border:none;background:var(--gate);color:#fff;font-weight:800;font-size:24px;display:flex;align-items:center;justify-content:center;gap:14px}
 .mic.on{background:var(--ink);color:var(--paper);animation:blink 1s ease-in-out infinite alternate}
+.rectime{font-variant-numeric:tabular-nums;font-weight:800;font-size:20px;margin-left:4px}
+.cliplist{display:flex;flex-direction:column;gap:8px}
+.clip{display:flex;align-items:center;gap:10px}
+.clip audio{flex:1;min-width:0;height:40px}
 .talk{display:flex;align-items:flex-end;gap:12px}
 textarea{resize:vertical;line-height:1.6}
 .note{border-top:2px dashed var(--line);padding-top:10px;font-size:13px;color:var(--sub);font-family:'Hiragino Sans',sans-serif}
