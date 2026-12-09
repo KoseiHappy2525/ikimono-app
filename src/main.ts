@@ -21,6 +21,7 @@ const MAX_REC_MS = 180000;
 // =====================================================================
 
 const KEY = 'kansatsu-app-v2';
+const UI_KEY = 'kansatsu-ui-v1'; // 画面などのUI状態（P0-7: 途中再開）
 const STEPS = ['じゅんび', 'よそう', 'みる', 'けっか', 'かえる'];
 const STEP_OF: Record<string, number> = { set: 0, junbi: 0, yosou: 1, kansatsu: 2, kekka: 3, kaeru: 4 };
 const RATE: Record<string, string> = { hit: 'ぴったり あたった', near: 'ちょっと ちがった', miss: 'ぜんぜん ちがった' };
@@ -305,6 +306,7 @@ function render() {
   } else {
     revokeAllAudio();
   }
+  saveUI();
 }
 function bindDraw(svg: any, arr: any[], color: string | null, width: number, kind: string) {
   const ink = document.getElementById(svg.id + '-ink')!;
@@ -317,6 +319,51 @@ function bindDraw(svg: any, arr: any[], color: string | null, width: number, kin
 }
 function go(screen: string) { cancelSpeech(); S.screen = screen; S.err = ''; ev('enter', {}); render(); window.scrollTo(0, 0); }
 function ensureSess() { if (!sess()) { store.sessions.push({ id: 's' + Date.now(), pid: store.pid, startedAt: Date.now(), runs: [], events: [] }); save(); } }
+
+// ---- 途中で閉じても続きから（P0-7） ---------------------------------------
+// 記録（store）は localStorage で永続化済み。ここでは画面などの UI 状態を保存し、
+// 起動時に store と突き合わせて整合する画面にだけ復元する。
+function saveUI() {
+  try {
+    localStorage.setItem(UI_KEY, JSON.stringify({
+      screen: S.screen, creature: S.creature, setStep: S.setStep, cmp: S.cmp, jtool: S.jtool
+    }));
+  } catch (e) { /* noop */ }
+}
+function restoreUI() {
+  let ui: any = null;
+  try { ui = JSON.parse(localStorage.getItem(UI_KEY) || 'null'); } catch (e) { ui = null; }
+  if (!ui) return;
+  const s = sess(), r = run(), t = tri();
+  // 補助状態（画面決定のあとで個別に補正する）
+  if (typeof ui.setStep === 'number') S.setStep = ui.setStep;
+  if (typeof ui.cmp === 'boolean') S.cmp = ui.cmp;
+  if (ui.jtool) S.jtool = ui.jtool;
+  if (ui.creature && CREATURES[ui.creature]) S.creature = ui.creature;
+
+  const needRun = ['set', 'junbi', 'yosou', 'kansatsu', 'kekka', 'kaeru', 'rec'];
+  let screen = ui.screen;
+
+  if (needRun.includes(screen)) {
+    if (s && r && t) {
+      S.creature = r.creature; // 進行中の run に合わせる（確実）
+      if (screen === 'set') S.setStep = Math.min(Math.max(S.setStep | 0, 0), 2);
+      if (screen === 'rec' && !r.reflect) screen = 'kaeru';   // 反省がまだなら一つ戻す
+      if (screen === 'kaeru' && !t.rating) screen = 'kekka';  // 評価がまだなら結果へ
+    } else {
+      screen = s ? (S.creature ? 'parts' : 'creature') : 'intro';
+    }
+  } else if (screen === 'parts') {
+    if (!s) screen = 'intro';
+    else if (!S.creature) screen = 'creature';
+  } else if (screen === 'creature') {
+    if (!s) screen = 'intro';
+  } else {
+    // intro / adult / release / bye などは再開対象にせず最初に戻す
+    screen = 'intro';
+  }
+  S.screen = screen;
+}
 
 const ACT: Record<string, (v?: any) => void> = {
   begin() { ensureSess(); go('creature'); },
@@ -541,4 +588,5 @@ function revokeAllAudio() {
 // ---- 読み上げ（P0-3）: Web Speech API（speechSynthesis） -------------------
 function speakQ() { if (S.screen === 'rec') speak(RECQ, { rate: 0.9 }); }
 
+restoreUI(); // P0-7: 前回の画面・回から再開
 render();
