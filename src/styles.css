@@ -108,5 +108,8 @@ textarea{resize:vertical;line-height:1.6}
 .rfield textarea{font-size:14px;min-height:48px;font-family:'Hiragino Sans',sans-serif}
 .rfield input{font-size:14px}
 .rcard select{font-size:14px;padding:4px 6px;width:auto}
-.gate{position:fixed;right:0;bottom:0;width:76px;height:76px;z-index:20}
+/* 研究者画面の入口（右下を3秒長押し）。普段は透明。押している間だけ薄い丸が3秒で育つ＝手ごたえ。 */
+.gate{position:fixed;right:0;bottom:0;width:120px;height:120px;z-index:20;touch-action:none}
+.gate::after{content:"";position:absolute;right:16px;bottom:16px;width:40px;height:40px;border-radius:50%;background:var(--ink);opacity:0;transform:scale(.3)}
+.gate.holding::after{opacity:.2;transform:scale(1);transition:opacity .15s linear,transform 3s linear}
 @media (max-width:820px){.stage,.intro{grid-template-columns:1fr}.intro,.wide{padding:22px}.steps li{font-size:12px;padding:3px 8px}}

@@ -335,10 +335,15 @@ function bindAdultGate() {
   const gate = document.getElementById('adult-gate');
   if (!gate) return;
   let timer: any = null;
-  const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
-  gate.addEventListener('pointerdown', (e) => { e.preventDefault(); cancel(); timer = window.setTimeout(() => { timer = null; ACT.adult(); }, 3000); });
+  const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } gate.classList.remove('holding'); };
+  gate.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { gate.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
+    cancel();
+    gate.classList.add('holding'); // 押している間だけ手ごたえ（薄い丸が3秒で育つ）
+    timer = window.setTimeout(() => { timer = null; gate.classList.remove('holding'); ACT.adult(); }, 3000);
+  });
   gate.addEventListener('pointerup', cancel);
-  gate.addEventListener('pointerleave', cancel);
   gate.addEventListener('pointercancel', cancel);
 }
 function bindDraw(svg: any, arr: any[], color: string | null, width: number, kind: string) {
