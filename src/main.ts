@@ -4,6 +4,7 @@ import { Recorder, recordingSupported, checkMic } from './recorder';
 import { buildZip } from './export';
 import { stageAuto } from './stage';
 import { ttsSupported, speak, cancelSpeech } from './speech';
+import { CREATURES, PARTS } from './content'; // 生き物・パーツの中身（P1-8: データ外部化）
 
 /* いきものに きいて みよう — 試作（prototype_index.html）からの移植。
    P0-1: フローと見た目を試作のまま移植。
@@ -35,24 +36,7 @@ const PENS = ['#222222', '#2b8fd6', '#e4572e', '#3a9d5d', '#ecc92e'];
 const STAGE = ['0 見たままを言う', '1 予想とのズレに気づく', '2 自分なりに解釈する', '3 解釈を確かめに行く'];
 const RECQ = 'きょう わかった こと、なんでも おしえて！';
 
-const CREATURES: Record<string, any> = {
-  dango: { name: 'ダンゴムシ', color: '#4a4a7a', parts: ['wakare', 'shimeri', 'akari'],
-    catch: ['いしや うえきばちの したを そっと めくって さがそう', 'あみの スプーンで つちごと すくおう', 'スプーンを ゆらして つちを おとそう', 'ケースの ★に やさしく いれよう'] },
-  waraji: { name: 'ワラジムシ', color: '#7a6a5a', parts: ['wakare', 'shimeri'],
-    catch: ['しめった おちばや いしの したを さがそう', 'うごきが はやいので スプーンで さきまわり', 'つちを おとして そっと ケースへ', 'つかまえたら すぐ フタを しめよう'] },
-  ari: { name: 'アリ', color: '#3a2a22', parts: ['esa', 'wakare'],
-    catch: ['ぎょうれつを みつけよう', 'あまい えさを すこし おいて まとう', 'あつまったら スプーンで そっと すくおう', 'かむ アリも いるので てで さわらない'] }
-};
-const PARTS: Record<string, any> = {
-  wakare: { name: 'わかれみち', map: 'maze', q: 'どの みちを とおって でぐちまで いくかな？', chg: ['rot', 'start', 'gate', 'bug', 'own'], key: 'rot',
-    set2: 'あかい ところを ゲートで ふさごう', obs: ['でぐちに ついた', 'とちゅうで とまった'], hint: 'さいしょの まがりかどを よく みてね' },
-  shimeri: { name: 'しめった へや・かわいた へや', map: 'rooms', rooms: ['しめった', 'かわいた'], cols: ['#a9cfe6', '#efe2bf'], q: 'どっちの へやに いく かな？', chg: ['swap', 'bug', 'own'], key: 'swap',
-    set2: 'しめった へやに ぬらした スポンジを いれよう', obs: ['へやに はいった', 'うごかなかった'], hint: 'しばらく まって みよう' },
-  akari: { name: 'あかるい へや・くらい へや', map: 'rooms', rooms: ['あかるい', 'くらい'], cols: ['#fff1a8', '#5a5f6b'], q: 'どっちの へやに いく かな？', chg: ['swap', 'bug', 'own'], key: 'swap',
-    set2: 'くらい へやに くろい フタを のせよう', obs: ['へやに はいった', 'うごかなかった'], hint: 'しばらく まって みよう' },
-  esa: { name: 'えさの へや', map: 'rooms', rooms: ['あまい', 'しょっぱい'], cols: ['#f7c6d4', '#d7dde3'], q: 'どっちの えさに あつまる かな？', chg: ['swap', 'bug', 'own'], key: 'swap',
-    set2: 'へやに えさを すこし おこう', obs: ['あつまった', 'あつまらなかった'], hint: 'なんびき いるか かぞえて みよう' }
-};
+// 生き物・パーツの中身は src/content/ に外部化（P1-8）。ここでは import して使う。
 const OP: Record<string, any> = {
   L1: { r: [0, 10, 3, 10], s: [8, 15], o: [-5, 15], d: 'l' }, L2: { r: [0, 28, 3, 9], s: [7, 32.5], o: [-5, 32.5], d: 'l' },
   R1: { r: [97, 10, 3, 10], s: [92, 15], o: [105, 15], d: 'r' }, B1: { r: [62, 97, 9, 3], s: [66.5, 91], o: [66.5, 105], d: 'b' },
