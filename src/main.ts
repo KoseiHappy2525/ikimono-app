@@ -148,7 +148,7 @@ const V: Record<string, () => string> = {
     <ol class="flow"><li><b>1</b>みたい いきものと パーツを えらぶ</li><li><b>2</b>よそうして、みて、くらべる</li><li><b>3</b>パーツを くみかえて、また ためす</li><li><b>4</b>わかった ことを こえで のこす</li></ol>
     <button class="big" data-act="begin">はじめる</button></div>
     <div class="setart"><svg viewBox="0 0 240 180" width="100%" style="max-width:440px" aria-hidden="true"><rect x="10" y="40" width="110" height="110" rx="10" fill="#e6e6e6"/>${[0, 1, 2].map(i => [0, 1, 2].map(j => `<rect x="${16 + i * 34}" y="${46 + j * 34}" width="31" height="31" rx="4" fill="#c9c9c9"/>`).join('')).join('')}<rect x="130" y="40" width="100" height="110" rx="10" fill="#222"/><rect x="136" y="46" width="88" height="98" rx="6" fill="#fff"/><rect x="146" y="60" width="50" height="10" rx="5" fill="#ecc92e"/><rect x="146" y="80" width="68" height="6" rx="3" fill="#d9d8d2"/><rect x="146" y="94" width="58" height="6" rx="3" fill="#d9d8d2"/><rect x="146" y="116" width="40" height="16" rx="6" fill="#e4572e"/><g transform="translate(40 88)">${bugSVG(60, 'dango').replace('<svg', '<svg x="0" y="0"')}</g></svg></div></div>
-    <div class="foot"><button data-act="adult">おとなの かたへ（きろく）</button></div>`;
+    <div class="gate" id="adult-gate" aria-hidden="true" title="おとなのかた：ここを3びょう ながおしで きろく画面"></div>`;
   },
   creature() {
     return top(false) + `<main class="wide"><p class="q">きょうは どの いきものを みる？</p><div class="pickers">${Object.keys(CREATURES).map(k => `<button class="pk" data-act="pickCreature" data-v="${k}">${bugSVG(150, k)}${CREATURES[k].name}</button>`).join('')}</div>
@@ -251,9 +251,11 @@ const V: Record<string, () => string> = {
     <p class="sample">記録はこのiPadのブラウザの中にだけ保存されます。毎回終わったら下のボタンでコピーして書き出してください。</p>
     <div class="row"><button class="ghost" data-act="checkMic">マイクを確認</button><span class="sub">${{ '': '準備のときに一度押して、マイクの使用を許可しておいてください（録音に必要）。', checking: '確認中…', ok: '✓ マイクは使えます。', denied: '✗ マイクが許可されていません。iPadの設定＞Safari（またはこのアプリ）＞マイク を確認してください。', error: '✗ このブラウザでは録音できません（HTTPS接続か確認してください）。' }[S.micCheck] || ''}</span></div>
     <div class="scroll"><table><thead><tr><th>ID</th><th>開始</th><th>生き物</th><th>パーツ</th><th>試行</th><th>評価の並び</th><th>変えたこと</th><th>終わり方</th><th>わかったこと</th><th>大人メモ</th><th>目安</th><th>判定</th></tr></thead><tbody>
-    ${runs.map(({ s, r }: any) => { const a = stageAuto(r), d = r.trials.filter((t: any) => t.rating); return `<tr><td>${esc(s.pid)}</td><td>${new Date(r.startedAt).toLocaleString('ja-JP')}</td><td>${CREATURES[r.creature].name}</td><td>${PARTS[r.part].name}</td><td>${d.length}</td><td>${d.map((t: any) => ({ hit: '○', near: '△', miss: '×' } as Record<string, string>)[t.rating]).join(' ')}</td><td>${esc(d.flatMap((t: any) => t.changes).join(' '))}</td><td>${r.reflect ? (r.reflect.endReason === 'understood' ? 'わかった' : 'ここまで') : '途中'}</td><td>${esc(r.reflect && r.reflect.text)}</td><td>${esc(r.reflect && r.reflect.note)}</td><td>${a === null ? '—' : a}</td><td><select data-rid="${r.id}"><option value="">未</option>${STAGE.map((x, k) => `<option value="${k}" ${String(r.stageFinal) === String(k) ? 'selected' : ''}>${k}</option>`).join('')}</select></td></tr>`; }).join('') || '<tr><td colspan="12">まだ記録はありません</td></tr>'}
+    ${runs.map(({ s, r }: any) => { const a = stageAuto(r), d = r.trials.filter((t: any) => t.rating); return `<tr><td>${esc(s.pid)}</td><td>${new Date(r.startedAt).toLocaleString('ja-JP')}</td><td>${CREATURES[r.creature].name}</td><td>${PARTS[r.part].name}</td><td>${d.length}</td><td>${d.map((t: any) => ({ hit: '○', near: '△', miss: '×' } as Record<string, string>)[t.rating]).join(' ')}</td><td>${esc(d.flatMap((t: any) => t.changes).join(' '))}</td><td>${END_LABEL(r)}</td><td>${esc(r.reflect && r.reflect.text)}</td><td>${esc(r.reflect && r.reflect.note)}</td><td>${a === null ? '—' : a}</td><td>${r.stageFinal ?? '—'}</td></tr>`; }).join('') || '<tr><td colspan="12">まだ記録はありません</td></tr>'}
     </tbody></table></div>
     <p class="sample">目安：0 結果を記録／1 予想とのズレ（△×や「えっ！」）／2 「わかったこと」の答えあり／3 さらに、変えてもう一度ためした。判定は自分で選んでください。</p>
+    <h3 style="margin:16px 0 4px">くわしく（回ごと：録音の再生・書き起こし・段階）</h3>
+    ${runs.length ? runs.map(({ s, r }: any, i: number) => adultCard(s, r, i)).join('') : '<p class="sample">まだ記録はありません。</p>'}
     <div class="row"><button class="ghost" data-act="exportZip">ZIPで書き出す（CSV・JSON・音声）</button><span class="sub">${esc(S.zipStat || '毎回の検証のあとに押して、ファイルに保存／AirDropで渡してください。')}</span></div>
     <div class="row"><button class="ghost" data-act="copy" data-v="csv">表をCSVでコピー</button><button class="ghost" data-act="copy" data-v="json">全記録をJSONでコピー</button><span class="sub" id="copied"></span></div>
     <textarea id="copybox" readonly aria-label="コピー用"></textarea>
@@ -262,6 +264,24 @@ const V: Record<string, () => string> = {
 };
 
 // stageAuto は src/stage.ts に共通化（研究者画面と書き出しで共用）。
+
+const END_LABEL = (r: any) => r.reflect ? (r.reflect.endReason === 'understood' ? 'わかった' : r.reflect.endReason === 'stop' ? 'ここまで' : '途中') : '途中';
+
+// 研究者画面の run ごと詳細カード（録音の再生・書き起こし・大人メモ・段階判定）
+function adultCard(s: any, r: any, i: number) {
+  const a = stageAuto(r);
+  const d = r.trials.filter((t: any) => t.rating);
+  const audio = (r.reflect && r.reflect.audio) || [];
+  const marks = d.map((t: any) => ({ hit: '○', near: '△', miss: '×' } as Record<string, string>)[t.rating]).join(' ') || '—';
+  return `<div class="rcard">
+    <div class="row" style="justify-content:space-between"><div><b>${i + 1}.</b> ${esc(s.pid) || '(ID未設定)'}　${CREATURES[r.creature].name}・${PARTS[r.part].name}</div><span class="sub">${new Date(r.startedAt).toLocaleString('ja-JP')}</span></div>
+    <div class="sub">${d.length}回／評価 ${marks}／終わり ${END_LABEL(r)}</div>
+    <div class="sub">録音：${audio.length ? `<div class="cliplist">${audio.map((x: any, j: number) => `<div class="clip"><span class="sub" style="flex:none">${j + 1}</span><audio controls preload="none" data-audio-id="${esc(x.id)}"></audio></div>`).join('')}</div>` : 'なし'}</div>
+    <label class="rfield">わかったこと（書き起こし）<textarea data-rtext="${r.id}" rows="2" placeholder="録音を聞いて、子どもの言ったことを書き起こす">${esc(r.reflect ? r.reflect.text : '')}</textarea></label>
+    <label class="rfield">大人メモ（表情・しぐさ・聞き返し）<input data-rnote="${r.id}" value="${esc(r.reflect ? r.reflect.note : '')}"></label>
+    <div class="row"><span class="sub">自動の目安：<b>${a === null ? '—' : a}</b></span><span class="sub" style="margin-left:8px">段階の判定：</span><select data-rid="${r.id}"><option value="">未</option>${STAGE.map((x, k) => `<option value="${k}" ${String(r.stageFinal) === String(k) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+  </div>`;
+}
 
 function memoView() {
   const m = S.memo;
@@ -291,22 +311,35 @@ function render() {
     const el = document.getElementById('timer');
     S.timer = setInterval(() => { const s = Math.floor((Date.now() - tri().obsStart) / 1000); if (el) el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 1000);
   }
-  if (S.screen === 'rec') {
-    hydrateAudio();
-    if (S.recording) {
-      const el = document.getElementById('rectime');
-      const tick = () => {
-        const ms = Date.now() - S.recStartAt;
-        if (el) el.textContent = fmtTime(ms);
-        if (ms >= MAX_REC_MS && S.recording) stopRecording(); // 安全上限で自動停止
-      };
-      tick();
-      recTimer = setInterval(tick, 500) as any;
-    }
+  if (S.screen === 'rec' || S.screen === 'adult') {
+    hydrateAudio(); // 録音画面・研究者画面で <audio> に objectURL を割り当て
   } else {
     revokeAllAudio();
   }
+  if (S.screen === 'rec' && S.recording) {
+    const el = document.getElementById('rectime');
+    const tick = () => {
+      const ms = Date.now() - S.recStartAt;
+      if (el) el.textContent = fmtTime(ms);
+      if (ms >= MAX_REC_MS && S.recording) stopRecording(); // 安全上限で自動停止
+    };
+    tick();
+    recTimer = setInterval(tick, 500) as any;
+  }
+  if (S.screen === 'intro') bindAdultGate(); // 研究者画面への入口（右下3秒長押し）
   saveUI();
+}
+
+// 説明画面の右下を3秒長押しで研究者画面へ（子どもが誤って開かないように隠す）
+function bindAdultGate() {
+  const gate = document.getElementById('adult-gate');
+  if (!gate) return;
+  let timer: any = null;
+  const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
+  gate.addEventListener('pointerdown', (e) => { e.preventDefault(); cancel(); timer = window.setTimeout(() => { timer = null; ACT.adult(); }, 3000); });
+  gate.addEventListener('pointerup', cancel);
+  gate.addEventListener('pointerleave', cancel);
+  gate.addEventListener('pointercancel', cancel);
 }
 function bindDraw(svg: any, arr: any[], color: string | null, width: number, kind: string) {
   const ink = document.getElementById(svg.id + '-ink')!;
@@ -489,8 +522,19 @@ app.addEventListener('click', e => {
   const b = target.closest('[data-act]') as HTMLElement | null;
   if (b && ACT[b.dataset.act!]) ACT[b.dataset.act!](b.dataset.v);
 });
+function findRun(rid: string) {
+  for (const s of store.sessions) { const r = s.runs.find((x: any) => x.id === rid); if (r) return r; }
+  return null;
+}
 app.addEventListener('input', e => {
   const target = e.target as HTMLInputElement;
+  // 研究者画面：run ごとの書き起こし・大人メモ
+  const rt = target.dataset.rtext, rn = target.dataset.rnote;
+  if (rt || rn) {
+    const r = findRun((rt || rn) as string);
+    if (r) { if (!r.reflect) r.reflect = { text: '', note: '', audio: [] }; if (rt) r.reflect.text = target.value; else r.reflect.note = target.value; save(); }
+    return;
+  }
   const f = target.dataset.field; if (!f) return;
   const v = target.value;
   if (f === 'pid') store.pid = v;

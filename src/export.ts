@@ -73,7 +73,7 @@ export async function buildZip(store: any): Promise<ExportResult> {
       runsRows.push(csvRow([
         s.pid, s.id, new Date(r.startedAt).toLocaleString('ja-JP'), r.creature, r.part,
         d.length, d.map((t: any) => t.rating).join(' '), d.map((t: any) => (t.changes || []).join('+')).join(' / '),
-        r.reflect ? r.reflect.endReason : 'unfinished', r.reflect && r.reflect.text, r.reflect && r.reflect.note,
+        r.reflect ? (r.reflect.endReason || 'unfinished') : 'unfinished', r.reflect && r.reflect.text, r.reflect && r.reflect.note,
         stAuto === null ? '' : stAuto, r.stageFinal ?? '', (r.memos || []).length, (audioByRun[r.id] || []).join(';')
       ]));
       for (const t of (r.trials || [])) {
