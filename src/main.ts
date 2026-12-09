@@ -1,6 +1,8 @@
 import './styles.css';
 import { putAudio, getAudio, deleteAudio, clearAudio, persistStorage, type AudioRecord } from './db';
 import { Recorder, recordingSupported, checkMic } from './recorder';
+import { buildZip } from './export';
+import { stageAuto } from './stage';
 
 /* いきものに きいて みよう — 試作（prototype_index.html）からの移植。
    P0-1: フローと見た目を試作のまま移植。
@@ -257,24 +259,17 @@ const V: Record<string, () => string> = {
     <p class="sample">記録はこのiPadのブラウザの中にだけ保存されます。毎回終わったら下のボタンでコピーして書き出してください。</p>
     <div class="row"><button class="ghost" data-act="checkMic">マイクを確認</button><span class="sub">${{ '': '準備のときに一度押して、マイクの使用を許可しておいてください（録音に必要）。', checking: '確認中…', ok: '✓ マイクは使えます。', denied: '✗ マイクが許可されていません。iPadの設定＞Safari（またはこのアプリ）＞マイク を確認してください。', error: '✗ このブラウザでは録音できません（HTTPS接続か確認してください）。' }[S.micCheck] || ''}</span></div>
     <div class="scroll"><table><thead><tr><th>ID</th><th>開始</th><th>生き物</th><th>パーツ</th><th>試行</th><th>評価の並び</th><th>変えたこと</th><th>終わり方</th><th>わかったこと</th><th>大人メモ</th><th>目安</th><th>判定</th></tr></thead><tbody>
-    ${runs.map(({ s, r }: any) => { const a = stageAuto(r), d = r.trials.filter((t: any) => t.rating); return `<tr><td>${esc(s.pid)}</td><td>${new Date(r.startedAt).toLocaleString('ja-JP')}</td><td>${CREATURES[r.creature].name}</td><td>${PARTS[r.part].name}</td><td>${d.length}</td><td>${d.map((t: any) => ({ hit: '○', near: '△', miss: '×' } as Record<string, string>)[t.rating]).join(' ')}</td><td>${esc(d.flatMap((t: any) => t.changes).join(' '))}</td><td>${r.reflect ? (r.reflect.endReason === 'understood' ? 'わかった' : 'ここまで') : '途中'}</td><td>${esc(r.reflect && r.reflect.text)}</td><td>${esc(r.reflect && r.reflect.note)}</td><td>${a.st === null ? '—' : a.st}</td><td><select data-rid="${r.id}"><option value="">未</option>${STAGE.map((x, k) => `<option value="${k}" ${String(r.stageFinal) === String(k) ? 'selected' : ''}>${k}</option>`).join('')}</select></td></tr>`; }).join('') || '<tr><td colspan="12">まだ記録はありません</td></tr>'}
+    ${runs.map(({ s, r }: any) => { const a = stageAuto(r), d = r.trials.filter((t: any) => t.rating); return `<tr><td>${esc(s.pid)}</td><td>${new Date(r.startedAt).toLocaleString('ja-JP')}</td><td>${CREATURES[r.creature].name}</td><td>${PARTS[r.part].name}</td><td>${d.length}</td><td>${d.map((t: any) => ({ hit: '○', near: '△', miss: '×' } as Record<string, string>)[t.rating]).join(' ')}</td><td>${esc(d.flatMap((t: any) => t.changes).join(' '))}</td><td>${r.reflect ? (r.reflect.endReason === 'understood' ? 'わかった' : 'ここまで') : '途中'}</td><td>${esc(r.reflect && r.reflect.text)}</td><td>${esc(r.reflect && r.reflect.note)}</td><td>${a === null ? '—' : a}</td><td><select data-rid="${r.id}"><option value="">未</option>${STAGE.map((x, k) => `<option value="${k}" ${String(r.stageFinal) === String(k) ? 'selected' : ''}>${k}</option>`).join('')}</select></td></tr>`; }).join('') || '<tr><td colspan="12">まだ記録はありません</td></tr>'}
     </tbody></table></div>
     <p class="sample">目安：0 結果を記録／1 予想とのズレ（△×や「えっ！」）／2 「わかったこと」の答えあり／3 さらに、変えてもう一度ためした。判定は自分で選んでください。</p>
+    <div class="row"><button class="ghost" data-act="exportZip">ZIPで書き出す（CSV・JSON・音声）</button><span class="sub">${esc(S.zipStat || '毎回の検証のあとに押して、ファイルに保存／AirDropで渡してください。')}</span></div>
     <div class="row"><button class="ghost" data-act="copy" data-v="csv">表をCSVでコピー</button><button class="ghost" data-act="copy" data-v="json">全記録をJSONでコピー</button><span class="sub" id="copied"></span></div>
     <textarea id="copybox" readonly aria-label="コピー用"></textarea>
     <div class="row">${S.confirmReset ? '<span>本当にすべての記録を消しますか？</span><button class="ghost" data-act="resetYes" style="border-color:var(--gate);color:var(--gate)">消す</button><button class="ghost" data-act="resetNo">やめる</button>' : '<button class="ghost" data-act="resetAsk">記録をすべて消す</button>'}</div></main>`;
   }
 };
 
-function stageAuto(r: any) {
-  const d = r.trials.filter((t: any) => t.rating);
-  if (!d.length) return { st: null };
-  let st = 0;
-  if (d.some((t: any) => t.rating !== 'hit') || r.memos.some((m: any) => m.stamps.includes('えっ！') || m.stamps.includes('なんで？'))) st = 1;
-  if (st >= 1 && r.reflect && (r.reflect.text.trim() || r.reflect.note.trim())) st = 2;
-  if (st >= 2 && d.length >= 2 && d.slice(0, -1).some((t: any) => t.changes.length)) st = 3;
-  return { st };
-}
+// stageAuto は src/stage.ts に共通化（研究者画面と書き出しで共用）。
 
 function memoView() {
   const m = S.memo;
@@ -394,19 +389,49 @@ const ACT: Record<string, (v?: any) => void> = {
   backFromEnd() { S.screen = S.back || 'creature'; render(); },
   released() { const s = sess(); if (s) { s.released = Date.now(); s.endedAt = Date.now(); save(); } S.screen = 'bye'; render(); },
   toIntro() { S.screen = 'intro'; S.creature = null; S.confirmReset = false; render(); },
-  adult() { S.screen = 'adult'; render(); },
+  adult() { S.screen = 'adult'; S.zipStat = ''; render(); },
   copy(v) {
     const q = (x: any) => '"' + String(x ?? '').replace(/"/g, '""') + '"';
     let out: string;
     if (v === 'json') out = JSON.stringify(store, null, 1);
     else {
       const h = ['pid', 'session', 'run_start', 'creature', 'part', 'trials', 'ratings', 'changes', 'end', 'understood_text', 'adult_note', 'stage_auto', 'stage_final', 'memos'];
-      out = [h.join(',')].concat(store.sessions.flatMap((s: any) => s.runs.map((r: any) => { const d = r.trials.filter((t: any) => t.rating); return [s.pid, s.id, new Date(r.startedAt).toLocaleString('ja-JP'), r.creature, r.part, d.length, d.map((t: any) => t.rating).join(' '), d.map((t: any) => t.changes.join('+')).join(' / '), r.reflect ? r.reflect.endReason : 'unfinished', r.reflect && r.reflect.text, r.reflect && r.reflect.note, stageAuto(r).st, r.stageFinal ?? '', r.memos.length].map(q).join(','); }))).join('\n');
+      out = [h.join(',')].concat(store.sessions.flatMap((s: any) => s.runs.map((r: any) => { const d = r.trials.filter((t: any) => t.rating); return [s.pid, s.id, new Date(r.startedAt).toLocaleString('ja-JP'), r.creature, r.part, d.length, d.map((t: any) => t.rating).join(' '), d.map((t: any) => t.changes.join('+')).join(' / '), r.reflect ? r.reflect.endReason : 'unfinished', r.reflect && r.reflect.text, r.reflect && r.reflect.note, stageAuto(r), r.stageFinal ?? '', r.memos.length].map(q).join(','); }))).join('\n');
     }
     const box = document.getElementById('copybox') as HTMLTextAreaElement; box.value = out;
     const say = (m: string) => { const sp = document.getElementById('copied'); if (sp) sp.textContent = m; };
     const fail = () => { box.focus(); box.select(); say('下の枠を長押ししてコピーしてください'); };
     try { navigator.clipboard.writeText(out).then(() => say('コピーしました'), fail); } catch (e) { fail(); }
+  },
+  async exportZip() {
+    S.zipStat = '書き出しています…'; render();
+    try {
+      const { blob, filename, audioCount } = await buildZip(store);
+      const file = new File([blob], filename, { type: 'application/zip' });
+      const dl = () => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      };
+      // iPad では navigator.share で「ファイルに保存」や AirDrop に渡せる。使えなければ通常のダウンロード。
+      if ((navigator as any).canShare && (navigator as any).canShare({ files: [file] })) {
+        try {
+          await (navigator as any).share({ files: [file], title: filename });
+          S.zipStat = `書き出しました：${filename}（音声 ${audioCount} 件）`;
+        } catch (e: any) {
+          if (e && e.name === 'AbortError') { S.zipStat = '書き出しを やめました'; }
+          else { dl(); S.zipStat = `ダウンロードしました：${filename}（音声 ${audioCount} 件）`; }
+        }
+      } else {
+        dl();
+        S.zipStat = `ダウンロードしました：${filename}（音声 ${audioCount} 件）`;
+      }
+      ev('exportZip', { filename, audioCount });
+    } catch (e) {
+      S.zipStat = '書き出しに失敗しました';
+    }
+    render();
   },
   resetAsk() { S.confirmReset = true; render(); },
   resetNo() { S.confirmReset = false; render(); },
