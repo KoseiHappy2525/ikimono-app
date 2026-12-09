@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 
 // @types/node を入れず、設定ファイル内だけで process.env を参照できるようにする最小宣言。
 declare const process: { env: Record<string, string | undefined> };
@@ -12,4 +13,34 @@ export default defineConfig({
   server: {
     host: true,
   },
+  plugins: [
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['apple-touch-icon.png', 'icons/*.png'],
+      manifest: {
+        name: 'いきものに きいて みよう',
+        short_name: 'いきもの',
+        description: '子どもの生き物観察アプリ（卒業研究）',
+        lang: 'ja',
+        dir: 'ltr',
+        start_url: '.',
+        scope: '.',
+        display: 'standalone',
+        orientation: 'landscape',
+        background_color: '#f3f2ee',
+        theme_color: '#f3f2ee',
+        icons: [
+          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        // アプリの全資産を事前キャッシュ（初回オンライン後はオフラインで動く）
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff,woff2}'],
+        navigateFallback: 'index.html',
+        cleanupOutdatedCaches: true,
+      },
+    }),
+  ],
 });

@@ -11,8 +11,10 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "sharp": "^0.35.6",
     "typescript": "^5.7.2",
-    "vite": "^6.0.5"
+    "vite": "^6.0.5",
+    "vite-plugin-pwa": "^2.0.0"
   },
   "dependencies": {
     "jszip": "^3.10.2"
