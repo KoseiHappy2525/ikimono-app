@@ -1,0 +1,17 @@
+{
+  "name": "ikimono-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "いきものに きいて みよう — iPad観察アプリ（卒業研究）",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}
