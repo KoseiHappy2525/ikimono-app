@@ -3,27 +3,18 @@ import { putAudio, getAudio, deleteAudio, clearAudio, persistStorage, type Audio
 import { Recorder, recordingSupported, checkMic } from './recorder';
 import { buildZip } from './export';
 import { stageAuto } from './stage';
+import { ttsSupported, speak, cancelSpeech } from './speech';
 
 /* いきものに きいて みよう — 試作（prototype_index.html）からの移植。
    P0-1: フローと見た目を試作のまま移植。
-   P0-2: 録音を getUserMedia + MediaRecorder + IndexedDB で実装（このファイルで統合）。
-   読み上げ（P0-3）・PWA（P0-4）・ZIP書き出し（P0-5）・研究者画面の入口変更（P0-6）・
-   再開（P0-7）は後続で対応する。
-
-   ※ window.claude.use('tts') は claude.ai のアーティファクト実行環境専用の API。
-     素の配信環境では存在しないため TTS は null のまま（読み上げボタンは隠れる）。P0-3 で
-     speechSynthesis に置き換える。録音は P0-2 で素の MediaRecorder に置き換え済み。 */
+   P0-2: 録音を getUserMedia + MediaRecorder + IndexedDB で実装。
+   P0-3: 読み上げを Web Speech API（speechSynthesis, src/speech.ts）で実装。
+   P0-5: 記録の ZIP 書き出し（src/export.ts）。
+   PWA（P0-4）・研究者画面の入口変更（P0-6）・再開（P0-7）は後続で対応する。 */
 
 /* 1回の録音の安全上限（ミリ秒）。指示書 9 章で上限時間は未決（目安2分）のため、
    暴走防止の安全弁として 3 分で自動停止する。確定したらここを調整する。 */
 const MAX_REC_MS = 180000;
-
-// ---- 試作にあわせた最小の型（データ構造は指示書 6 章に準拠） ------------------
-declare global {
-  interface Window {
-    claude?: { use(name: string): Promise<any> };
-  }
-}
 
 // =====================================================================
 // 以下、prototype_index.html の <script> をそのまま移植（モジュール化のみ）
@@ -238,7 +229,7 @@ const V: Record<string, () => string> = {
       ? `<div class="cliplist">${audio.map((a: any, i: number) => `<div class="clip"><span class="sub" style="flex:none">${i + 1}</span><audio controls preload="none" data-audio-id="${esc(a.id)}"></audio><button class="ghost" data-act="delAudio" data-v="${esc(a.id)}" aria-label="この ろくおんを けす">けす</button></div>`).join('')}</div>`
       : '';
     return top(false) + `<main class="stage"><div class="panel"><p class="sub">きょう ためした こと</p><div class="hist" style="flex-wrap:wrap">${done.map((t: any) => `<div class="th">${mapSVG(t, { pred: true, res: true, cls: '' })}${t.n}かいめ</div>`).join('')}</div></div>
-    <div class="panel"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><p class="q" style="flex:1">${RECQ}</p>${TTS ? `<button class="ghost" data-act="speak" aria-label="しつもんを よみあげる" style="flex:none"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>` : ''}</div>
+    <div class="panel"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><p class="q" style="flex:1">${RECQ}</p>${ttsSupported() ? `<button class="ghost" data-act="speak" aria-label="しつもんを よみあげる" style="flex:none"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>` : ''}</div>
     <p class="sub">ちずを みながら、おもいついた ことを はなしてね。せいかいは ないよ。なんかいでも とりなおせるよ。</p>${mic}${clips}
     <textarea data-field="recText" id="ftext" rows="3" placeholder="はなした こと（おとなが かくよう）" aria-label="はなした こと">${esc(r.reflect.text)}</textarea>
     <label class="note">大人のメモ（表情・しぐさ・聞き返したことなど）<input data-field="recNote" value="${esc(r.reflect.note)}"></label>
@@ -324,7 +315,7 @@ function bindDraw(svg: any, arr: any[], color: string | null, width: number, kin
   const end = () => { if (cur) { S.err = ''; ev('stroke', { kind, pts: cur.p.length }); } cur = null; };
   svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
 }
-function go(screen: string) { S.screen = screen; S.err = ''; ev('enter', {}); render(); window.scrollTo(0, 0); }
+function go(screen: string) { cancelSpeech(); S.screen = screen; S.err = ''; ev('enter', {}); render(); window.scrollTo(0, 0); }
 function ensureSess() { if (!sess()) { store.sessions.push({ id: 's' + Date.now(), pid: store.pid, startedAt: Date.now(), runs: [], events: [] }); save(); } }
 
 const ACT: Record<string, (v?: any) => void> = {
@@ -359,6 +350,7 @@ const ACT: Record<string, (v?: any) => void> = {
   async recToggle() {
     if (!REC) REC = new Recorder();
     if (S.recording) { await stopRecording(); return; }
+    cancelSpeech(); // 読み上げ中なら止めてから録音
     try {
       await REC.start();
       S.recording = true; S.recStartAt = Date.now(); S.recErr = '';
@@ -385,7 +377,7 @@ const ACT: Record<string, (v?: any) => void> = {
   stamp(v) { const a = S.memo.stamps, i = a.indexOf(v); i < 0 ? a.push(v) : a.splice(i, 1); render(); },
   memoClose() { S.memo = null; render(); },
   memoSave() { const m = S.memo; if (m.strokes.length || m.stamps.length || m.text.trim()) { run().memos.push(Object.assign({ t: Date.now(), trial: tri().n }, m)); ev('memo', { stamps: m.stamps }); } S.memo = null; render(); },
-  endAsk() { if (S.recording) abortRecording(); S.back = S.screen; ev('endAsk', {}); S.screen = 'release'; render(); },
+  endAsk() { cancelSpeech(); if (S.recording) abortRecording(); S.back = S.screen; ev('endAsk', {}); S.screen = 'release'; render(); },
   backFromEnd() { S.screen = S.back || 'creature'; render(); },
   released() { const s = sess(); if (s) { s.released = Date.now(); s.endedAt = Date.now(); save(); } S.screen = 'bye'; render(); },
   toIntro() { S.screen = 'intro'; S.creature = null; S.confirmReset = false; render(); },
@@ -546,11 +538,7 @@ function revokeAllAudio() {
   audioUrls.clear();
 }
 
-// ---- 読み上げ（P0-3 で speechSynthesis に置き換え予定） --------------------
-let TTS: any = null;
-function speakQ() { if (TTS && S.screen === 'rec') TTS.speak(RECQ, { rate: 0.9 }).catch(() => {}); }
-if (window.claude && typeof window.claude.use === 'function') {
-  window.claude.use('tts').then((t: any) => { TTS = t; if (S.screen === 'rec') render(); }).catch(() => {});
-}
+// ---- 読み上げ（P0-3）: Web Speech API（speechSynthesis） -------------------
+function speakQ() { if (S.screen === 'rec') speak(RECQ, { rate: 0.9 }); }
 
 render();
