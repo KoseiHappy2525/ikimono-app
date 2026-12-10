@@ -68,7 +68,7 @@ const ev = (type: string, data?: any) => { const s = sess(); if (!s) return; s.e
 
 function newTrial(prev?: any) {
   return { n: prev ? prev.n + 1 : 1, rot: prev ? prev.rot : 0, swap: prev ? prev.swap : false,
-    gates: prev ? Object.assign({}, prev.gates) : { B0: 'start', R1: 'close', L1: 'open', L2: 'open', B1: 'open', B2: 'open' },
+    gates: prev ? Object.assign({}, prev.gates) : { B0: 'start', L1: 'close', L2: 'close', R1: 'open', B1: 'open', B2: 'open' },
     bug: prev ? prev.bug : 'A', pred: [], res: [], rating: null, changes: [], ownText: '', obsStart: null, obsEnd: null, outcome: null };
 }
 
