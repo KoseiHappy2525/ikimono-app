@@ -86,10 +86,11 @@ const MAZE_WALLS = `<g transform="scale(0.68283) translate(-143.64 -279.14)" fil
   + `<path d="M151.18,283.81h131.3c1.56,0,2.83,1.27,2.83,2.83v13.54h-136.91v-13.59C148.4,285.05,149.64,283.81,151.18,283.81Z"/>`
   + `<rect x="177.97" y="389.4" width="30.49" height="31.43"/></g>`;
 function mazeG(t: any, o: any) {
-  // 枠（#b9b9b9）＋白い通路＋壁（#cbcbcb）：冊子の見た目に合わせる
+  // 枠（#b9b9b9）＋白い通路＋壁（#cbcbcb）：冊子の見た目に合わせる。
+  // 回転は「3×3迷路の中の壁」だけ。枠・でぐち・スタートは固定（＝スタートと出口の位置はそのまま、通路だけ変わる）。
   let g = `<rect x="0" y="0" width="100" height="100" rx="4.1" fill="#b9b9b9"/>`
     + `<rect x="3.2" y="3.2" width="93.6" height="93.6" rx="1.9" fill="#ffffff"/>`
-    + MAZE_WALLS;
+    + `<g transform="rotate(${t.rot} 50 50)">${MAZE_WALLS}</g>`;
   for (const k in OP) {
     const op = OP[k], st = t.gates[k], r = op.r;
     g += `<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" fill="#ffffff"/>`;
@@ -98,7 +99,30 @@ function mazeG(t: any, o: any) {
     if (st === 'start' && !o.bare) g += startMark(op.s[0], op.s[1]);
     if (o.edit) g += `<rect data-op="${k}" x="${op.o[0] - 8}" y="${op.o[1] - 8}" width="16" height="16" fill="transparent" style="cursor:pointer"/>`;
   }
-  return `<g transform="rotate(${t.rot} 50 50)">${g}</g>`;
+  return g;
+}
+// じゅんび1/2「おきかた」用：4×4グリッドに 3×3迷路パーツ＋扉パーツ（でぐち）が
+// 上から落ちてハマる図（冊子アートボード6どおり）。ゲームのなぞり画面はフル表示(mazeG)のまま。
+function mazeOkikataSVG(t: any) {
+  const C = 25; // 1マス
+  // 4×4 グリッド（うすいマス＝スロット）
+  let grid = '';
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++)
+    grid += `<rect x="${c * C + 1.5}" y="${r * C + 1.5}" width="${C - 3}" height="${C - 3}" rx="3" fill="#ececec"/>`;
+  // 3×3 迷路パーツ（枠＋壁＋でぐちの白い開口。状態マークは無し）を 0.75 倍で左上に。
+  let openings = '';
+  for (const k in OP) { const r = OP[k].r; openings += `<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" fill="#ffffff"/>`; }
+  const mazePiece = `<rect x="0" y="0" width="100" height="100" rx="4.1" fill="#b9b9b9"/>`
+    + `<rect x="3.2" y="3.2" width="93.6" height="93.6" rx="1.9" fill="#ffffff"/>`
+    + `<g transform="rotate(${t.rot} 50 50)">${MAZE_WALLS}</g>${openings}`;
+  const maze = `<g class="dropin" transform="scale(0.75)">${mazePiece}</g>`;
+  // 扉パーツ（でぐち）：白い角丸タイル。少しずつ遅れて落ちる。
+  const tile = (x: number, y: number, w: number, h: number, delay: number, star?: boolean) =>
+    `<g class="dropin" style="animation-delay:${delay}s"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#ffffff" stroke="#cbcbcb" stroke-width="2.5"/>${star ? startMark(x + w / 2, y + h / 2) : ''}</g>`;
+  const doors = tile(1.5, 76.5, 22, 22, 0.15, true)        // 左下 1×1 = スタート
+    + tile(76.5, 1.5, 22, 22, 0.3)                          // 右上 1×1 = でぐち
+    + tile(26.5, 76.5, 47, 22, 0.45);                       // 下中央 1×2 = でぐち
+  return `<svg class="map" viewBox="-10 -10 120 120" role="img" aria-label="わかれみちの おきかた">${grid}${maze}${doors}</svg>`;
 }
 function roomsG(t: any, p: any, o: any) {
   const ord = t.swap ? [1, 0] : [0, 1];
@@ -162,9 +186,15 @@ const V: Record<string, () => string> = {
   set() {
     const t = tri(), st = S.setStep, p = part();
     // じゅんびは2ステップ。1/2=グリッドに実物パーツが上から降りてきて「置き方」, 2/2=どこにゲートを差し込むか（＋最後に★へいきものを置く）
-    const baseG = p.map === 'maze' ? mazeG(t, { bare: true }) : roomsG(t, p, { bare: true });
-    const grid = [0, 1, 2, 3].map(i => [0, 1, 2, 3].map(j => `<rect x="${1.5 + i * 24.5}" y="${1.5 + j * 24.5}" width="22" height="22" rx="3" fill="#ececec"/>`).join('')).join('');
-    const dropArt = `<svg class="map" viewBox="-10 -10 120 120" role="img" aria-label="${p.name}の パーツ">${grid}<g class="dropin">${baseG}</g></svg>`;
+    let dropArt: string;
+    if (p.map === 'maze') {
+      // 迷路：4×4グリッドに 3×3迷路＋扉パーツ（でぐち）が落ちてハマる（冊子おきかた）
+      dropArt = mazeOkikataSVG(t);
+    } else {
+      // 部屋：2部屋の実物がグリッドに落ちてハマる
+      const grid = [0, 1, 2, 3].map(i => [0, 1, 2, 3].map(j => `<rect x="${1.5 + i * 24.5}" y="${1.5 + j * 24.5}" width="22" height="22" rx="3" fill="#ececec"/>`).join('')).join('');
+      dropArt = `<svg class="map" viewBox="-10 -10 120 120" role="img" aria-label="${p.name}の パーツ">${grid}<g class="dropin">${roomsG(t, p, { bare: true })}</g></svg>`;
+    }
     const art = [dropArt, mapSVG(t, { blink: true })][st];
     const cName = CREATURES[run().creature].name;
     const txt = [[`「${p.name}」の パーツを グリッドに おこう`, 'うえから おりてくるよ。'], [p.set2, `さいごに ★に ${cName}を おいて フタを しめよう。`]][st];
