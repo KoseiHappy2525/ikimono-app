@@ -119,7 +119,9 @@ function mazeOkikataSVG(t: any) {
   const mazePiece = `<rect x="0" y="0" width="100" height="100" rx="4.1" fill="#b9b9b9"/>`
     + `<rect x="3.2" y="3.2" width="93.6" height="93.6" rx="1.9" fill="#ffffff"/>`
     + `<g transform="rotate(${t.rot} 50 50)">${MAZE_WALLS}</g>${openings}`;
-  const maze = `<g class="dropin" transform="scale(0.75)">${mazePiece}</g>`;
+  // scale(縮小)と dropin(落下アニメ)は別の<g>に分ける。
+  // 同じ要素だと .dropin の transform(translateY) が scale を上書きして全面(4×4)になってしまう。
+  const maze = `<g transform="scale(0.75)"><g class="dropin">${mazePiece}</g></g>`;
   // 扉パーツ（でぐち）：白い角丸タイル。少しずつ遅れて落ちる。
   const tile = (x: number, y: number, w: number, h: number, delay: number, star?: boolean) =>
     `<g class="dropin" style="animation-delay:${delay}s"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#ffffff" stroke="#cbcbcb" stroke-width="2.5"/>${star ? startMark(x + w / 2, y + h / 2) : ''}</g>`;
