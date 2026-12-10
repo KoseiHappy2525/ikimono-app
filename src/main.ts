@@ -37,10 +37,14 @@ const STAGE = ['0 見たままを言う', '1 予想とのズレに気づく', '2
 const RECQ = 'きょう わかった こと、なんでも おしえて！';
 
 // 生き物・パーツの中身は src/content/ に外部化（P1-8）。ここでは import して使う。
+// でぐち（ゲート）の位置。冊子パーツA（SVG「アートボード7」の迷路）を 100×100 に正規化した実寸。
+// 迷路の下は通路が3か所: B0=ひだり端(x18)=スタート, B1=中央(x50), B2=中央右(x80)=でぐち。
+// ひだり2か所(L1/L2), みぎ1か所(R1) も でぐち。冊子ページ7で「スタート」は下の左端。
 const OP: Record<string, any> = {
-  L1: { r: [0, 10, 3, 10], s: [8, 15], o: [-5, 15], d: 'l' }, L2: { r: [0, 28, 3, 9], s: [7, 32.5], o: [-5, 32.5], d: 'l' },
-  R1: { r: [97, 10, 3, 10], s: [92, 15], o: [105, 15], d: 'r' }, B1: { r: [62, 97, 9, 3], s: [66.5, 91], o: [66.5, 105], d: 'b' },
-  B2: { r: [80, 97, 9, 3], s: [84.5, 91], o: [84.5, 105], d: 'b' }
+  B0: { r: [13.7, 96.8, 9, 3.2], s: [18.2, 91], o: [18.2, 105], d: 'b' },
+  L1: { r: [0, 14.4, 3.3, 11], s: [8, 19.9], o: [-5, 19.9], d: 'l' }, L2: { r: [0, 34.2, 3.3, 11], s: [8, 39.7], o: [-5, 39.7], d: 'l' },
+  R1: { r: [96.7, 14.4, 3.3, 11], s: [92, 19.9], o: [105, 19.9], d: 'r' }, B1: { r: [45.5, 96.8, 9, 3.2], s: [50, 91], o: [50, 105], d: 'b' },
+  B2: { r: [75.5, 96.8, 9, 3.2], s: [80, 91], o: [80, 105], d: 'b' }
 };
 
 let store: any = { pid: '', sessions: [] };
@@ -60,7 +64,7 @@ const ev = (type: string, data?: any) => { const s = sess(); if (!s) return; s.e
 
 function newTrial(prev?: any) {
   return { n: prev ? prev.n + 1 : 1, rot: prev ? prev.rot : 0, swap: prev ? prev.swap : false,
-    gates: prev ? Object.assign({}, prev.gates) : { L1: 'start', L2: 'close', R1: 'open', B1: 'open', B2: 'open' },
+    gates: prev ? Object.assign({}, prev.gates) : { B0: 'start', R1: 'close', L1: 'open', L2: 'open', B1: 'open', B2: 'open' },
     bug: prev ? prev.bug : 'A', pred: [], res: [], rating: null, changes: [], ownText: '', obsStart: null, obsEnd: null, outcome: null };
 }
 
@@ -72,16 +76,26 @@ function star(cx: number, cy: number, r: number) {
 const poly = (st: any, dash?: boolean) => `<polyline points="${st.p.map((q: any) => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')}" fill="none" stroke="${st.c}" stroke-width="${st.w}" stroke-linecap="round" stroke-linejoin="round"${dash ? ' stroke-dasharray="2.5 2.5" opacity=".75"' : ''}/>`;
 const startMark = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="5.2" fill="#ecc92e"/><path d="${star(x, y, 3.6)}" fill="#222222"/>`;
 
+// 冊子パーツA（SVG「アートボード7」左の迷路：枠143.64,279.14 / 146.45角）を
+// 100×100 に正規化してトレース。scale(100/146.45) → 0.68283、原点を枠左上へ。
+const MAZE_WALLS = `<g transform="scale(0.68283) translate(-143.64 -279.14)" fill="#cbcbcb">`
+  + `<path d="M162.54,374.13v46.73s-11.95-.02-11.95-.02c-1.21,0-2.19-.99-2.19-2.2v-73.29h60.74v28.78H162.54Z"/>`
+  + `<rect x="224.67" y="344.87" width="28.01" height="75.97"/>`
+  + `<path d="M283.36,420.83l-14.52-.04v-104.51h16.47v102.6C285.31,419.96,284.44,420.83,283.36,420.83Z"/>`
+  + `<rect x="148.4" y="316.28" width="104.28" height="13.26"/>`
+  + `<path d="M151.18,283.81h131.3c1.56,0,2.83,1.27,2.83,2.83v13.54h-136.91v-13.59C148.4,285.05,149.64,283.81,151.18,283.81Z"/>`
+  + `<rect x="177.97" y="389.4" width="30.49" height="31.43"/></g>`;
 function mazeG(t: any, o: any) {
-  let g = `<rect x="0" y="0" width="100" height="100" rx="5" fill="#c9c9c9"/>`;
-  [[0, 10, 100, 10], [0, 28, 80, 9], [80, 20, 9, 80], [62, 37, 9, 63], [10, 37, 8, 46], [18, 52, 28, 8], [38, 60, 8, 32]].forEach(r => g += `<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" fill="#ffffff"/>`);
-  g += `<rect x="1.5" y="1.5" width="97" height="97" rx="4" fill="none" stroke="#b3b3b3" stroke-width="3"/>`;
+  // 枠（#b9b9b9）＋白い通路＋壁（#cbcbcb）：冊子の見た目に合わせる
+  let g = `<rect x="0" y="0" width="100" height="100" rx="4.1" fill="#b9b9b9"/>`
+    + `<rect x="3.2" y="3.2" width="93.6" height="93.6" rx="1.9" fill="#ffffff"/>`
+    + MAZE_WALLS;
   for (const k in OP) {
     const op = OP[k], st = t.gates[k], r = op.r;
     g += `<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" fill="#ffffff"/>`;
     if (st === 'close') g += `<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" fill="#e4572e"${o.blink ? ' class="blink"' : ''}/>`;
     if (st === 'open') { const [x, y] = op.o, d = op.d; g += `<path d="${d === 'l' ? `M${x + 3} ${y - 3}L${x - 2} ${y}L${x + 3} ${y + 3}Z` : d === 'r' ? `M${x - 3} ${y - 3}L${x + 2} ${y}L${x - 3} ${y + 3}Z` : `M${x - 3} ${y - 3}L${x} ${y + 2}L${x + 3} ${y - 3}Z`}" fill="#5fb8b0"/>`; }
-    if (st === 'start') g += startMark(op.s[0], op.s[1]);
+    if (st === 'start' && !o.bare) g += startMark(op.s[0], op.s[1]);
     if (o.edit) g += `<rect data-op="${k}" x="${op.o[0] - 8}" y="${op.o[1] - 8}" width="16" height="16" fill="transparent" style="cursor:pointer"/>`;
   }
   return `<g transform="rotate(${t.rot} 50 50)">${g}</g>`;
@@ -94,7 +108,7 @@ function roomsG(t: any, p: any, o: any) {
     g += `<rect x="${x}" y="8" width="40" height="48" rx="3" fill="${p.cols[i]}"${o.blink ? ' class="blink"' : ''}/>`;
     g += `<text x="${x + 20}" y="34" text-anchor="middle" font-size="7.5" font-weight="800" fill="${p.cols[i] === '#5a5f6b' ? '#ffffff' : '#222222'}">${p.rooms[i]}</text>`;
   });
-  return g + startMark(50, 88);
+  return g + (o.bare ? '' : startMark(50, 88));
 }
 function mapSVG(t: any, o?: any) {
   o = o || {};
@@ -147,9 +161,9 @@ const V: Record<string, () => string> = {
   },
   set() {
     const t = tri(), st = S.setStep, p = part();
+    // じゅんび1/3=パーツの置き方（実際の配置、★なし）, 2/3=あかいでぐちをふさぐ, 3/3=★にいきものをおく
     const art = [
-      `<svg viewBox="0 0 200 200" width="100%" style="max-width:420px" aria-hidden="true"><rect x="10" y="10" width="180" height="180" rx="10" fill="#e6e6e6"/>${[0, 1, 2, 3].map(i => [0, 1, 2, 3].map(j => `<rect x="${16 + i * 43.5}" y="${16 + j * 43.5}" width="40" height="40" rx="4" fill="#f4f4f4"/>`).join('')).join('')}<g class="drop"><rect x="16" y="16" width="127" height="127" rx="6" fill="#c9c9c9" stroke="#b3b3b3" stroke-width="3"/><text x="80" y="88" text-anchor="middle" font-size="16" font-weight="800" fill="#222">${p.name.split('・')[0]}</text></g></svg>`,
-      mapSVG(t, { blink: true }), mapSVG(t)
+      mapSVG(t, { bare: true }), mapSVG(t, { blink: true, bare: true }), mapSVG(t)
     ][st];
     const txt = [[`「${p.name}」の パーツを グリッドに はめよう`, 'カチッと おとが するまで おしこもう。'], [p.set2, 'できたら つぎへ すすもう。'], [`★の ところに ${CREATURES[run().creature].name}を そっと おこう`, 'おいたら フタを しめよう。']][st];
     return top(true) + `<main class="stage"><div class="setart">${art}</div><div class="panel"><p class="sub">じゅんび ${st + 1} / 3</p><p class="q">${txt[0]}</p><p class="sub">${txt[1]}</p>
