@@ -161,10 +161,12 @@ const V: Record<string, () => string> = {
   },
   set() {
     const t = tri(), st = S.setStep, p = part();
-    // じゅんび1/3=パーツの置き方（実際の配置、★なし）, 2/3=あかいでぐちをふさぐ, 3/3=★にいきものをおく
-    const art = [
-      mapSVG(t, { bare: true }), mapSVG(t, { blink: true, bare: true }), mapSVG(t)
-    ][st];
+    // じゅんび1/3=実物パーツ（迷路/部屋の絵）が上から落ちてきて わくにハマる, 2/3=あかいでぐちをふさぐ, 3/3=★にいきものをおく
+    const baseG = p.map === 'maze' ? mazeG(t, { bare: true }) : roomsG(t, p, { bare: true });
+    const dropArt = `<svg class="map" viewBox="-10 -10 120 120" role="img" aria-label="${p.name}の パーツ">`
+      + `<rect x="0" y="0" width="100" height="100" rx="4.1" fill="none" stroke="#c9c9c9" stroke-width="2.5" stroke-dasharray="5 4"/>`
+      + `<g class="dropin">${baseG}</g></svg>`;
+    const art = [dropArt, mapSVG(t, { blink: true, bare: true }), mapSVG(t)][st];
     const txt = [[`「${p.name}」の パーツを グリッドに はめよう`, 'カチッと おとが するまで おしこもう。'], [p.set2, 'できたら つぎへ すすもう。'], [`★の ところに ${CREATURES[run().creature].name}を そっと おこう`, 'おいたら フタを しめよう。']][st];
     return top(true) + `<main class="stage"><div class="setart">${art}</div><div class="panel"><p class="sub">じゅんび ${st + 1} / 3</p><p class="q">${txt[0]}</p><p class="sub">${txt[1]}</p>
     <div class="spacer"></div><div class="row">${st ? '<button class="ghost" data-act="setprev">もどる</button>' : ''}<button class="big" data-act="setnext">${st < 2 ? 'つぎへ' : 'じゅんび できた！'}</button></div></div></main>`;
