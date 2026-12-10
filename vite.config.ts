@@ -8,7 +8,11 @@ declare const process: { env: Record<string, string | undefined> };
 // CI では VITE_BASE=/<repo>/ を渡してサブパスに合わせる（.github/workflows/deploy.yml）。
 // ローカル（dev / preview）や未指定時は相対パス './' で動く。
 // ※ ユーザー/組織サイト（<user>.github.io）に置く場合は VITE_BASE=/ を指定する。
+// ビルド時刻を埋め込む（画面の版表示用。キャッシュが更新されたか一目で分かる）。
+const BUILD_ID = new Date().toISOString().slice(5, 16).replace('T', ' ');
+
 export default defineConfig({
+  define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
   base: process.env.VITE_BASE || './',
   server: {
     host: true,

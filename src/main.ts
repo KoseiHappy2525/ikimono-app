@@ -6,6 +6,10 @@ import { stageAuto } from './stage';
 import { ttsSupported, speak, cancelSpeech } from './speech';
 import { CREATURES, PARTS } from './content'; // 生き物・パーツの中身（P1-8: データ外部化）
 
+// ビルド時刻（vite.config.ts の define で埋め込み）。画面の版表示に使う。
+declare const __BUILD_ID__: string;
+const BUILD_ID = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev';
+
 /* いきものに きいて みよう — 試作（prototype_index.html）からの移植。
    P0-1: フローと見た目を試作のまま移植。
    P0-2: 録音を getUserMedia + MediaRecorder + IndexedDB で実装。
@@ -170,7 +174,8 @@ const V: Record<string, () => string> = {
     <ol class="flow"><li><b>1</b>みたい いきものと パーツを えらぶ</li><li><b>2</b>よそうして、みて、くらべる</li><li><b>3</b>パーツを くみかえて、また ためす</li><li><b>4</b>わかった ことを こえで のこす</li></ol>
     <button class="big" data-act="begin">はじめる</button></div>
     <div class="setart"><svg viewBox="0 0 240 180" width="100%" style="max-width:440px" aria-hidden="true"><rect x="10" y="40" width="110" height="110" rx="10" fill="#e6e6e6"/>${[0, 1, 2].map(i => [0, 1, 2].map(j => `<rect x="${16 + i * 34}" y="${46 + j * 34}" width="31" height="31" rx="4" fill="#c9c9c9"/>`).join('')).join('')}<rect x="130" y="40" width="100" height="110" rx="10" fill="#222"/><rect x="136" y="46" width="88" height="98" rx="6" fill="#fff"/><rect x="146" y="60" width="50" height="10" rx="5" fill="#ecc92e"/><rect x="146" y="80" width="68" height="6" rx="3" fill="#d9d8d2"/><rect x="146" y="94" width="58" height="6" rx="3" fill="#d9d8d2"/><rect x="146" y="116" width="40" height="16" rx="6" fill="#e4572e"/><g transform="translate(40 88)">${bugSVG(60, 'dango').replace('<svg', '<svg x="0" y="0"')}</g></svg></div></div>
-    <div class="gate" id="adult-gate" aria-hidden="true" title="おとなのかた：ここを3びょう ながおしで きろく画面"></div>`;
+    <div class="gate" id="adult-gate" aria-hidden="true" title="おとなのかた：ここを3びょう ながおしで きろく画面"></div>
+    <div class="ver" aria-hidden="true">v ${BUILD_ID}</div>`;
   },
   creature() {
     return top(false) + `<main class="wide"><p class="q">きょうは どの いきものを みる？</p><div class="pickers">${Object.keys(CREATURES).map(k => `<button class="pk" data-act="pickCreature" data-v="${k}">${bugSVG(150, k)}${CREATURES[k].name}</button>`).join('')}</div>

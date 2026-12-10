@@ -73,6 +73,7 @@ input,textarea,select{font:inherit;font-size:18px;color:var(--ink);background:va
 .dropin{transform-box:fill-box;transform-origin:center;animation:dropin 1.8s cubic-bezier(.34,1.3,.64,1) infinite}
 @keyframes dropin{0%{transform:translateY(-125px);opacity:0}18%{opacity:1}55%,88%{transform:translateY(0)}100%{transform:translateY(0);opacity:1}}
 @media(prefers-reduced-motion:reduce){.dropin{animation:none}}
+.ver{position:fixed;left:8px;bottom:6px;font-size:11px;color:var(--sub);opacity:.5;z-index:5;pointer-events:none}
 .blink{animation:blink 1.1s ease-in-out infinite alternate}
 @keyframes blink{from{opacity:.25}to{opacity:1}}
 .calm{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:30px;text-align:center}
