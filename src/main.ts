@@ -267,7 +267,10 @@ function foodG(t: any, p: any, o: any) {
   [0, 1].forEach(i => {                       // i=0は左の腕, i=1は右の腕
     const x = FOOD_WELL_X[i], abs = ord[i];
     g += `<rect x="${x}" y="6" width="24" height="26" rx="2" fill="${p.cols[abs]}"${o.blink ? ' class="blink"' : ''}/>`; // くぼみ（えさ）
-    g += `<text x="${x + 12}" y="21" text-anchor="middle" font-size="4.8" font-weight="800" fill="${isDark(p.cols[abs]) ? '#ffffff' : '#222222'}">${p.rooms[abs]}</text>`;
+    // くぼみ（幅24）に入らない名前（しょっぱい）は2行に分けて、字を小さくしない
+    const nm = [...p.rooms[abs]], fs = 6.5, fill = isDark(p.cols[abs]) ? '#ffffff' : '#222222';
+    const lines = nm.length * fs <= 22 ? [nm.join('')] : [nm.slice(0, Math.ceil(nm.length / 2)).join(''), nm.slice(Math.ceil(nm.length / 2)).join('')];
+    lines.forEach((ln, li) => { g += `<text x="${x + 12}" y="${21.5 + (li - (lines.length - 1) / 2) * 7.5}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${fill}">${ln}</text>`; });
   });
   g += `<rect x="37" y="37" width="26" height="26" rx="3" fill="#ffffff" stroke="#b3b3b3" stroke-width="2.5"/>`; // 中央の穴に置く 1×1 スタート
   g += `<rect x="45" y="60" width="10" height="6" fill="#ffffff"/>`;                  // スタートの下の口（開口とつなぐ）
@@ -344,7 +347,7 @@ const V: Record<string, () => string> = {
     const c = CREATURES[S.creature], s = sess();
     const did = (k: string) => s.runs.filter((r: any) => r.creature === S.creature && r.part === k && r.reflect).length;
     return top(false) + `<main class="wide pick"><div class="row">${bugSVG(70, S.creature)}<p class="q" style="flex:1">${c.name}で どの パーツを ためす？</p><button class="ghost" data-act="howto">つかまえかたを みる</button></div>
-    <div class="pickers">${c.parts.map((k: string) => `<button class="pk" data-act="pickPart" data-v="${k}">${did(k) ? `<span class="badge">${did(k)}かい やった</span>` : ''}${mapSVG(newTrial(), { part: k, cls: '' }).replace('<svg', '<svg width="150" height="150"')}${PARTS[k].name}<small>${PARTS[k].q}</small></button>`).join('')}</div>
+    <div class="pickers">${c.parts.map((k: string) => `<button class="pk" data-act="pickPart" data-v="${k}">${did(k) ? `<span class="badge">${did(k)}かい やった</span>` : ''}${mapSVG(newTrial(), { part: k, cls: '' }).replace('<svg', '<svg width="150" height="150"')}<span>${PARTS[k].name.replace('・', '・<br>')}</span><small>${PARTS[k].q}</small></button>`).join('')}</div>
     <div class="row"><button class="ghost" data-act="toCreature">いきものを えらびなおす</button></div></main>`;
   },
   set() {
@@ -429,8 +432,8 @@ const V: Record<string, () => string> = {
   kaeru() {
     const t = tri(), p = part();
     const q = t.rating === 'hit' ? 'ほんとうに いつも そう なるかな？' : 'どうして よそうと ちがったのかな？';
-    return top(true) + `<main class="stage"><div class="panel"><p class="sub">${RATE[t.rating]} ひとへ</p><p class="q">${q}<br>なにかを かえて、もう いちど ためそう！</p>${history()}${hint(p.hint)}</div>
-    <div class="panel"><p class="q" style="font-size:22px">なにを かえる？（いくつでも）</p><div class="grid2">${p.chg.map((k: string) => `<button class="card${k === p.key ? ' key' : ''}" data-act="chg" data-v="${k}" aria-pressed="${t.changes.includes(k)}">${CHG[k]}</button>`).join('')}</div>
+    return top(true) + `<main class="stage kaeru"><div class="panel"><p class="sub">${RATE[t.rating]} ひとへ</p><p class="q">${q}<br>なにかを かえて、もう いちど ためそう！</p>${history()}${hint(p.hint)}</div>
+    <div class="panel"><p class="q" style="font-size:26px">なにを かえる？（いくつでも）</p><div class="grid2">${p.chg.map((k: string) => `<button class="card${k === p.key ? ' key' : ''}" data-act="chg" data-v="${k}" aria-pressed="${t.changes.includes(k)}">${CHG[k]}</button>`).join('')}</div>
     ${t.changes.includes('own') ? `<input data-field="ownText" placeholder="なにを かえる？" value="${esc(t.ownText)}" aria-label="じぶんで かんがえた こと">` : ''}
     <div class="spacer"></div><p class="err" role="alert">${esc(S.err)}</p><div class="acts"><button class="big${wait(!t.changes.length)}" data-act="again">これで ためす</button></div>
     <div class="acts"><button class="ghost" data-act="toRec" data-v="understood">わかった きが する！</button><button class="ghost" data-act="toRec" data-v="stop">この パーツは ここまで</button></div></div></main>`;
@@ -461,17 +464,16 @@ const V: Record<string, () => string> = {
     const clips = audio.length
       ? `<div class="cliplist">${audio.map((a: any, i: number) => `<div class="clip"><span class="sub" style="flex:none">${i + 1}</span><audio controls preload="none" data-audio-id="${esc(a.id)}"></audio><button class="ghost" data-act="delAudio" data-v="${esc(a.id)}" aria-label="この ろくおんを けす">けす</button></div>`).join('')}</div>`
       : '';
-    return top(false) + `<main class="stage"><div class="panel"><p class="sub">きょう ためした こと</p><div class="hist" style="flex-wrap:wrap">${done.map((t: any) => `<div class="th">${mapSVG(t, { pred: true, res: true, cls: '' })}${t.n}かいめ</div>`).join('')}</div></div>
+    return top(false) + `<main class="stage rec"><div class="panel"><p class="sub">きょう ためした こと</p><div class="hist" style="flex-wrap:wrap">${done.map((t: any) => `<div class="th">${mapSVG(t, { pred: true, res: true, cls: '' })}${t.n}かいめ</div>`).join('')}</div>
+    <div class="spacer"></div><textarea data-field="recText" id="ftext" rows="3" placeholder="はなした こと（おとなが かくよう）" aria-label="はなした こと">${esc(r.reflect.text)}</textarea><label class="note">大人のメモ（表情・しぐさ・聞き返したことなど）<input data-field="recNote" value="${esc(r.reflect.note)}"></label></div>
     <div class="panel"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><p class="q" style="flex:1">${RECQ}</p>${ttsSupported() ? `<button class="ghost" data-act="speak" aria-label="しつもんを よみあげる" style="flex:none"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>` : ''}</div>
     <p class="sub">ちずを みながら、おもいついた ことを はなしてね。せいかいは ないよ。なんかいでも とりなおせるよ。</p>${mic}${clips}
-    <textarea data-field="recText" id="ftext" rows="3" placeholder="はなした こと（おとなが かくよう）" aria-label="はなした こと">${esc(r.reflect.text)}</textarea>
-    <label class="note">大人のメモ（表情・しぐさ・聞き返したことなど）<input data-field="recNote" value="${esc(r.reflect.note)}"></label>
     <div class="spacer"></div><div class="acts"><button class="big" data-act="recDone">きろく できた！</button></div></div></main>`;
   },
   release() {
     return `<main class="wide pick"><p class="q" style="font-size:clamp(30px,4vw,42px)">さいごに、いきものを<br>もとの ばしょに かえそう</p>
     <ol class="howto"><li><b>1</b>フタを そっと あけよう</li><li><b>2</b>スプーンで やさしく すくおう</li><li><b>3</b>みつけた ばしょに かえそう<span class="sub">いしの した なら いしも もどしてね</span></li><li><b>4</b>てを あらおう</li></ol>
-    <div class="row"><button class="big" data-act="released">かえした！</button><button class="ghost" data-act="backFromEnd">まだ つづける</button></div></main>`;
+    <div class="acts"><button class="ghost" data-act="backFromEnd">まだ つづける</button><button class="big" data-act="released">かえした！</button></div></main>`;
   },
   bye() {
     return `<main class="calm">${bugSVG(160, S.creature || 'dango')}<p class="q">いきものに きいて くれて ありがとう！</p><p class="sub">また いっしょに ためそうね。</p><button class="big" data-act="toIntro">さいしょに もどる</button></main>`;
