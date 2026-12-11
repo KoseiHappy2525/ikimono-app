@@ -4,7 +4,8 @@
 
 // maze=迷路3×3 / rooms=左右2部屋 / tray=3×1トレイ（しめり。中央下に1×1スタート）
 // pair=縦長1×2の部屋が左右、その間(下)に1×1スタート（いろ。色パーツ1/2キット）
-export type MapKind = 'maze' | 'rooms' | 'tray' | 'pair';
+// food=3×3。左奥・右奥の2か所に食べ物のくぼみ、中央に1×1スタート（えさ。えさパーツ3x3キット）
+export type MapKind = 'maze' | 'rooms' | 'tray' | 'pair' | 'food';
 
 // 「なにを かえる？」の選択肢キー
 //  rot=パーツを まわす / start=スタートを かえる / gate=ふさぐ でぐちを かえる
