@@ -3,13 +3,17 @@
    子どもに見える文字はすべて ひらがな・カタカナ・分かち書きで。 */
 import type { Creature } from './types';
 
+// 4つのパーツ（わかれみち・しめり・いろ・えさ）は どの生き物でも ためせる。
+// 生き物ごとに へらしたい ときは、その生き物の parts を書きかえる。
+const ALL_PARTS = ['wakare', 'shimeri', 'iro', 'esa'];
+
 export const CREATURES: Record<string, Creature> = {
   // ダンゴムシと ワラジムシは 生態がほぼ同じなので 1つにまとめた。
   // キーは 'dango' のまま（これまでの記録と互換）。旧 'waraji' の記録は研究者画面でキー名のまま表示される。
   dango: {
     name: 'ダンゴムシ・ワラジムシ',
     color: '#4a4a7a',
-    parts: ['wakare', 'shimeri', 'iro'],
+    parts: [...ALL_PARTS],
     catch: [
       'いしや うえきばち、しめった おちばの したを そっと めくって さがそう',
       'あみの スプーンで つちごと すくおう（ワラジムシは はやいので さきまわり）',
@@ -20,7 +24,7 @@ export const CREATURES: Record<string, Creature> = {
   ari: {
     name: 'アリ',
     color: '#3a2a22',
-    parts: ['esa', 'wakare'],
+    parts: [...ALL_PARTS],
     catch: [
       'ぎょうれつを みつけよう',
       'あまい えさを すこし おいて まとう',
@@ -32,7 +36,7 @@ export const CREATURES: Record<string, Creature> = {
   tento: {
     name: 'テントウムシ',
     color: '#d6453f',
-    parts: ['wakare', 'iro', 'esa'],
+    parts: [...ALL_PARTS],
     catch: [
       'はっぱや くきの うえを さがそう',
       'ぼうを そーっと ちかづけて、のぼって もらおう',
