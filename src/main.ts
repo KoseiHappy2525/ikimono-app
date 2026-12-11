@@ -66,6 +66,8 @@ const tri = () => { const r = run(); return r ? r.trials[r.trials.length - 1] : 
 const part = () => PARTS[run().part];
 // 研究者画面の表示用。内容差し替えで消えたキーの古い記録でも落ちないよう、名前が無ければキーを出す。
 const partName = (k: string) => (PARTS[k] ? PARTS[k].name : k);
+// タップ予想のパーツ（しめり=tray / いろ=pair）。よそう/みる/けっか を線ではなくタップにする。
+const isTap = (p: any) => p && (p.map === 'tray' || p.map === 'pair');
 const ev = (type: string, data?: any) => { const s = sess(); if (!s) return; s.events.push(Object.assign({ t: Date.now(), screen: S.screen, run: s.runs.length, type }, data || {})); save(); };
 
 function newTrial(prev?: any) {
@@ -82,6 +84,10 @@ function star(cx: number, cy: number, r: number) {
 }
 const poly = (st: any, dash?: boolean) => `<polyline points="${st.p.map((q: any) => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')}" fill="none" stroke="${st.c}" stroke-width="${st.w}" stroke-linecap="round" stroke-linejoin="round"${dash ? ' stroke-dasharray="2.5 2.5" opacity=".75"' : ''}/>`;
 const startMark = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="5.2" fill="#ecc92e"/><path d="${star(x, y, 3.6)}" fill="#222222"/>`;
+// タップ予想の「わく」。濃い赤青の部屋でも見えるよう、白フチ＋色芯の二重線にする。
+const roomRing = (x: number, y: number, w: number, h: number, core: string) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="none" stroke="#ffffff" stroke-width="3.6"/>`
+  + `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="none" stroke="${core}" stroke-width="2"/>`;
 // 背景色が濃いか（文字を白にするか）を判定。部屋の色ラベルに使う。
 const isDark = (hex: string) => {
   const h = hex.replace('#', ''); const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
@@ -183,8 +189,7 @@ function trayG(t: any, p: any, o: any) {
   g += `<rect x="44" y="52" width="12" height="24" fill="#ffffff"/>`;             // 中央の開口→スタートへの通路
   if (!o.bare) g += startMark(50, 83);
   // よそう＝くろいわく／じっさい＝あおいわく（タップ予想の結果を へやに表示）
-  const ring = (absRoom: number, color: string, pad: number) =>
-    `<rect x="${cellX(absRoom) - pad}" y="${22 - pad}" width="${24 + pad * 2}" height="${32 + pad * 2}" rx="4" fill="none" stroke="${color}" stroke-width="2.5"/>`;
+  const ring = (absRoom: number, color: string, pad: number) => roomRing(cellX(absRoom) - pad, 22 - pad, 24 + pad * 2, 32 + pad * 2, color);
   if (o.pred && t.predRoom != null) g += ring(t.predRoom, '#222222', 1.5);
   if (o.res && t.resRoom != null) g += ring(t.resRoom, '#2b8fd6', 4);
   if (o.tap) {                                                                    // よそう画面：へやをタップで予想
@@ -203,15 +208,50 @@ function trayOkikataSVG(t: any, p: any) {
   const cell = (cx: number, i: number) =>
     `<rect x="${cx}" y="28.5" width="20" height="18" rx="2.5" fill="${p.cols[ord[i]]}"/>`
     + `<text x="${cx + 10}" y="39.5" text-anchor="middle" font-size="4.6" font-weight="800" fill="${isDark(p.cols[ord[i]]) ? '#ffffff' : '#222222'}">${p.rooms[ord[i]]}</text>`;
-  const mid = `<rect x="27.5" y="28.5" width="20" height="18" rx="2.5" fill="#f1f1f1"/><text x="37.5" y="39.5" text-anchor="middle" font-size="4.4" font-weight="700" fill="#8a8a8a">みち</text>`;
+  const mid = `<rect x="27.5" y="28.5" width="20" height="18" rx="2.5" fill="#f1f1f1"/>`; // まんなか＝ラベルなし
   const tray = `<g class="dropin"><rect x="1.5" y="26.5" width="72" height="22" rx="4" fill="#cfcfcf" stroke="#bdbdbd" stroke-width="1.5"/>${cell(3.5, 0)}${mid}${cell(51.5, 1)}</g>`;
   const startTile = `<g class="dropin" style="animation-delay:.3s"><rect x="26.5" y="51.5" width="22" height="22" rx="4" fill="#ffffff" stroke="#cbcbcb" stroke-width="2.5"/>${startMark(37.5, 62.5)}</g>`;
   return `<svg class="map" viewBox="-10 -10 120 120" role="img" aria-label="${p.name}の おきかた">${grid}${tray}${startTile}</svg>`;
 }
+// いろ用の地図：実物キット「色パーツ1/2（縦長1×2の部屋）が左右、その間(下)に 1×1スタート」。
+// 左右の部屋をタップして よそう／じっさい を記録（しめりと同じタップ方式）。
+function pairG(t: any, p: any, o: any) {
+  const ord = t.swap ? [1, 0] : [0, 1];
+  const roomX = (absRoom: number) => (ord[0] === absRoom ? 4 : 66); // そのへやが いま 左(4)か 右(66)か
+  const room = (x: number, i: number) =>
+    `<rect x="${x}" y="6" width="30" height="74" rx="4" fill="${p.cols[ord[i]]}"${o.blink ? ' class="blink"' : ''}/>`
+    + `<text x="${x + 15}" y="26" text-anchor="middle" font-size="6.5" font-weight="800" fill="${isDark(p.cols[ord[i]]) ? '#ffffff' : '#222222'}">${p.rooms[ord[i]]}</text>`;
+  let g = room(4, 0) + room(66, 1);                                               // 左右の 縦長(1×2) 部屋
+  g += `<rect x="37" y="50" width="26" height="26" rx="3" fill="#ffffff" stroke="#b3b3b3" stroke-width="2.5"/>`; // 間(下)の 1×1 スタート
+  g += `<rect x="30" y="56" width="12" height="14" fill="#ffffff"/><rect x="58" y="56" width="12" height="14" fill="#ffffff"/>`; // 左右の部屋への開口（通路）
+  if (!o.bare) g += startMark(50, 63);
+  const ring = (absRoom: number, color: string, pad: number) => roomRing(roomX(absRoom) - pad, 6 - pad, 30 + pad * 2, 74 + pad * 2, color);
+  if (o.pred && t.predRoom != null) g += ring(t.predRoom, '#222222', 1.5);
+  if (o.res && t.resRoom != null) g += ring(t.resRoom, '#2b8fd6', 4);
+  if (o.tap) {
+    g += `<rect data-act="pickRoom" data-v="${ord[0]}" x="2" y="4" width="34" height="78" fill="transparent" style="cursor:pointer"/>`;
+    g += `<rect data-act="pickRoom" data-v="${ord[1]}" x="64" y="4" width="34" height="78" fill="transparent" style="cursor:pointer"/>`;
+  }
+  return g;
+}
+// いろ じゅんび1/2「おきかた」：4×4グリッドに 縦1×2の部屋が左右(col0/col2)＋間(col1/row1)に 1×1スタートが落ちる。
+function pairOkikataSVG(t: any, p: any) {
+  const C = 25;
+  let grid = '';
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++)
+    grid += `<rect x="${c * C + 1.5}" y="${r * C + 1.5}" width="${C - 3}" height="${C - 3}" rx="3" fill="#ececec"/>`;
+  const ord = t.swap ? [1, 0] : [0, 1];
+  const room = (x: number, i: number, delay: number) =>
+    `<g class="dropin" style="animation-delay:${delay}s"><rect x="${x}" y="1.5" width="22" height="47" rx="4" fill="${p.cols[ord[i]]}"/>`
+    + `<text x="${x + 11}" y="15" text-anchor="middle" font-size="4.6" font-weight="800" fill="${isDark(p.cols[ord[i]]) ? '#ffffff' : '#222222'}">${p.rooms[ord[i]]}</text></g>`;
+  const rooms = room(1.5, 0, 0) + room(51.5, 1, 0.15);                            // 左右の 縦1×2 部屋（col0 / col2）
+  const startTile = `<g class="dropin" style="animation-delay:.35s"><rect x="26.5" y="26.5" width="22" height="22" rx="4" fill="#ffffff" stroke="#cbcbcb" stroke-width="2.5"/>${startMark(37.5, 37.5)}</g>`; // 間(col1/row1)の 1×1
+  return `<svg class="map" viewBox="-10 -10 120 120" role="img" aria-label="${p.name}の おきかた">${grid}${rooms}${startTile}</svg>`;
+}
 function mapSVG(t: any, o?: any) {
   o = o || {};
   const p = PARTS[o.part || run().part];
-  const base = p.map === 'maze' ? mazeG(t, o) : p.map === 'tray' ? trayG(t, p, o) : roomsG(t, p, o);
+  const base = p.map === 'maze' ? mazeG(t, o) : p.map === 'tray' ? trayG(t, p, o) : p.map === 'pair' ? pairG(t, p, o) : roomsG(t, p, o);
   let s = '';
   if (o.pred) t.pred.forEach((st: any) => s += poly(st, o.res));
   if (o.res) t.res.forEach((st: any) => s += poly(st));
@@ -268,6 +308,9 @@ const V: Record<string, () => string> = {
     } else if (p.map === 'tray') {
       // しめり：3×1トレイ＋中央下の1×1スタートが落ちてハマる（実物キット shimeri_3x1）
       dropArt = trayOkikataSVG(t, p);
+    } else if (p.map === 'pair') {
+      // いろ：縦1×2の部屋が左右＋間(下)の1×1スタートが落ちてハマる（実物キット 色パーツ1/2）
+      dropArt = pairOkikataSVG(t, p);
     } else {
       // 部屋：2部屋モジュール＋スタートタイルがグリッドに落ちてハマる（冊子アートボード8・10）
       dropArt = roomsOkikataSVG(t, p);
@@ -280,7 +323,7 @@ const V: Record<string, () => string> = {
   },
   yosou() {
     const t = tri(), p = part();
-    if (p.map === 'tray') {  // しめり：線を描かず、いくと おもう へやを タップして よそう
+    if (isTap(p)) {  // しめり・いろ：線を描かず、いくと おもう へやを タップして よそう
       return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { pred: true, tap: true })}</div><div class="panel">
       <p class="q">${p.q}</p><p class="sub">いくと おもう へやを タッチしてね。</p>
       <p class="err" role="alert">${esc(S.err)}</p><button class="big" data-act="yosouDone">よそう できた！</button>${hint('どっちに いきそう？')}</div></main>`;
@@ -293,7 +336,7 @@ const V: Record<string, () => string> = {
   kansatsu() {
     const p = part();
     const head = top(true) + `<main class="calm">${bugSVG(150, run().creature, tri().bug)}<p class="q">${CREATURES[run().creature].name}を よく みてね</p><p class="sub">がめんは みなくて だいじょうぶ。おわったら ボタンを おしてね。</p><div class="timer" id="timer">0:00</div>`;
-    if (p.map === 'tray') {  // しめり：実際に いった へやを タップ
+    if (isTap(p)) {  // しめり・いろ：実際に いった へやを タップ
       return head + `<p class="sub">どっちの へやに いった？</p><div class="row" style="justify-content:center;flex-wrap:wrap"><button class="big" data-act="obsRoom" data-v="0">${p.rooms[0]}</button><button class="big" data-act="obsRoom" data-v="1">${p.rooms[1]}</button><button class="ghost" data-act="obsRoom" data-v="x">うごかなかった</button></div></main>`;
     }
     const o = p.obs;
@@ -301,7 +344,7 @@ const V: Record<string, () => string> = {
   },
   kekka() {
     const t = tri(), pp = part();
-    if (pp.map === 'tray') {  // しめり：よそう(タップ)と じっさい(タップ)を 自動で くらべる
+    if (isTap(pp)) {  // しめり・いろ：よそう(タップ)と じっさい(タップ)を 自動で くらべる
       const moved = t.resRoom != null;
       return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { pred: true, res: true })}</div><div class="panel">
       <p class="q">よそうは どうだった？</p><p class="sub">くろいわく＝よそう／あおいわく＝じっさい${moved ? '' : '（うごかなかった）'}</p>
@@ -545,9 +588,9 @@ const ACT: Record<string, (v?: any) => void> = {
   undo(v) { (v === 'memo' ? S.memo.strokes : tri()[v]).pop(); save(); render(); },
   clear(v) { tri()[v] = []; ev('clear', { kind: v }); render(); },
   yosouDone() {
-    const t = tri(), tray = part().map === 'tray';
-    if (tray ? t.predRoom == null : !t.pred.length) { S.err = tray ? 'いくと おもう へやを タッチしてね' : 'まず ちずに なぞってね'; return render(); }
-    t.obsStart = Date.now(); ev('predict', tray ? { predRoom: t.predRoom } : {}); go('kansatsu');
+    const t = tri(), tap = isTap(part());
+    if (tap ? t.predRoom == null : !t.pred.length) { S.err = tap ? 'いくと おもう へやを タッチしてね' : 'まず ちずに なぞってね'; return render(); }
+    t.obsStart = Date.now(); ev('predict', tap ? { predRoom: t.predRoom } : {}); go('kansatsu');
   },
   pickRoom(v) { const t = tri(); if (S.screen !== 'yosou') return; t.predRoom = +v; S.err = ''; ev('pickPred', { predRoom: t.predRoom }); render(); },
   obsRoom(v) {
