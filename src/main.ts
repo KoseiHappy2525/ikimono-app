@@ -79,6 +79,11 @@ function star(cx: number, cy: number, r: number) {
 }
 const poly = (st: any, dash?: boolean) => `<polyline points="${st.p.map((q: any) => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')}" fill="none" stroke="${st.c}" stroke-width="${st.w}" stroke-linecap="round" stroke-linejoin="round"${dash ? ' stroke-dasharray="2.5 2.5" opacity=".75"' : ''}/>`;
 const startMark = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="5.2" fill="#ecc92e"/><path d="${star(x, y, 3.6)}" fill="#222222"/>`;
+// 背景色が濃いか（文字を白にするか）を判定。部屋の色ラベルに使う。
+const isDark = (hex: string) => {
+  const h = hex.replace('#', ''); const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+  return 0.299 * r + 0.587 * g + 0.114 * b < 140;
+};
 
 // 冊子パーツA（SVG「アートボード7」左の迷路：枠143.64,279.14 / 146.45角）を
 // 100×100 に正規化してトレース。scale(100/146.45) → 0.68283、原点を枠左上へ。
@@ -130,13 +135,32 @@ function mazeOkikataSVG(t: any) {
     + tile(26.5, 76.5, 47, 22, 0.45);                       // 下中央 1×2 = でぐち
   return `<svg class="map" viewBox="-10 -10 120 120" role="img" aria-label="わかれみちの おきかた">${grid}${maze}${doors}</svg>`;
 }
+// じゅんび1/2「おきかた」用（部屋型）：4×4グリッドに 2部屋モジュール(1×2)＋スタートタイル(1×1)が
+// 上から落ちてハマる図（冊子アートボード8・10どおり）。ゲームのちず(roomsG)はフル表示のまま。
+// ※冊子では しめり=連結1×2 / いろ=分離2枚 と描き分けるが、アプリの地図は全パーツ共通（2部屋＋通路＋★）
+//   なので、おきかたも連結モジュールに統一している。
+function roomsOkikataSVG(t: any, p: any) {
+  const C = 25;
+  let grid = '';
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++)
+    grid += `<rect x="${c * C + 1.5}" y="${r * C + 1.5}" width="${C - 3}" height="${C - 3}" rx="3" fill="#ececec"/>`;
+  // 2部屋モジュール（1×2）: グレーのトレイに2つの部屋（色＝パーツの左右の色）。row1 / cols0-1。
+  const ord = t.swap ? [1, 0] : [0, 1];
+  const cell = (cx: number, i: number) =>
+    `<rect x="${cx}" y="28.5" width="20" height="18" rx="2.5" fill="${p.cols[ord[i]]}"/>`
+    + `<text x="${cx + 10}" y="39.5" text-anchor="middle" font-size="4.6" font-weight="800" fill="${isDark(p.cols[ord[i]]) ? '#ffffff' : '#222222'}">${p.rooms[ord[i]]}</text>`;
+  const roomMod = `<g class="dropin"><rect x="1.5" y="26.5" width="47" height="22" rx="4" fill="#cfcfcf" stroke="#bdbdbd" stroke-width="1.5"/>${cell(3.5, 0)}${cell(26, 1)}</g>`;
+  // スタートタイル（1×1）: 白いタイル＋★。少し遅れて落ちる。row3 / col1。
+  const startTile = `<g class="dropin" style="animation-delay:.3s"><rect x="26.5" y="76.5" width="22" height="22" rx="4" fill="#ffffff" stroke="#cbcbcb" stroke-width="2.5"/>${startMark(37.5, 87.5)}</g>`;
+  return `<svg class="map" viewBox="-10 -10 120 120" role="img" aria-label="${p.name}の おきかた">${grid}${roomMod}${startTile}</svg>`;
+}
 function roomsG(t: any, p: any, o: any) {
   const ord = t.swap ? [1, 0] : [0, 1];
   let g = `<rect x="0" y="0" width="100" height="100" rx="5" fill="#c9c9c9"/><rect x="1.5" y="1.5" width="97" height="97" rx="4" fill="none" stroke="#b3b3b3" stroke-width="3"/>`;
   g += `<rect x="46" y="66" width="8" height="30" fill="#fff"/><rect x="20" y="62" width="60" height="8" fill="#fff"/><rect x="20" y="54" width="8" height="10" fill="#fff"/><rect x="72" y="54" width="8" height="10" fill="#fff"/>`;
   [[6, ord[0]], [54, ord[1]]].forEach(([x, i]) => {
     g += `<rect x="${x}" y="8" width="40" height="48" rx="3" fill="${p.cols[i]}"${o.blink ? ' class="blink"' : ''}/>`;
-    g += `<text x="${x + 20}" y="34" text-anchor="middle" font-size="7.5" font-weight="800" fill="${p.cols[i] === '#5a5f6b' ? '#ffffff' : '#222222'}">${p.rooms[i]}</text>`;
+    g += `<text x="${x + 20}" y="34" text-anchor="middle" font-size="7.5" font-weight="800" fill="${isDark(p.cols[i]) ? '#ffffff' : '#222222'}">${p.rooms[i]}</text>`;
   });
   return g + (o.bare ? '' : startMark(50, 88));
 }
@@ -198,9 +222,8 @@ const V: Record<string, () => string> = {
       // 迷路：4×4グリッドに 3×3迷路＋扉パーツ（でぐち）が落ちてハマる（冊子おきかた）
       dropArt = mazeOkikataSVG(t);
     } else {
-      // 部屋：2部屋の実物がグリッドに落ちてハマる
-      const grid = [0, 1, 2, 3].map(i => [0, 1, 2, 3].map(j => `<rect x="${1.5 + i * 24.5}" y="${1.5 + j * 24.5}" width="22" height="22" rx="3" fill="#ececec"/>`).join('')).join('');
-      dropArt = `<svg class="map" viewBox="-10 -10 120 120" role="img" aria-label="${p.name}の パーツ">${grid}<g class="dropin">${roomsG(t, p, { bare: true })}</g></svg>`;
+      // 部屋：2部屋モジュール＋スタートタイルがグリッドに落ちてハマる（冊子アートボード8・10）
+      dropArt = roomsOkikataSVG(t, p);
     }
     const art = [dropArt, mapSVG(t, { blink: true })][st];
     const cName = CREATURES[run().creature].name;
