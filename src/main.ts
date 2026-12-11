@@ -71,7 +71,8 @@ const ev = (type: string, data?: any) => { const s = sess(); if (!s) return; s.e
 function newTrial(prev?: any) {
   return { n: prev ? prev.n + 1 : 1, rot: prev ? prev.rot : 0, swap: prev ? prev.swap : false,
     gates: prev ? Object.assign({}, prev.gates) : { B0: 'start', L1: 'close', L2: 'close', R1: 'open', B1: 'open', B2: 'open' },
-    bug: prev ? prev.bug : 'A', pred: [], res: [], rating: null, changes: [], ownText: '', obsStart: null, obsEnd: null, outcome: null };
+    bug: prev ? prev.bug : 'A', pred: [], res: [], rating: null, changes: [], ownText: '', obsStart: null, obsEnd: null, outcome: null,
+    predRoom: null, resRoom: null };  // tray(しめり)のタップ予想／実際のへや（0/1。うごかなかった=null）
 }
 
 function star(cx: number, cy: number, r: number) {
@@ -170,16 +171,27 @@ function roomsG(t: any, p: any, o: any) {
 // 3セル＝ひだり(rooms[0]) / まんなか「みち」(中立) / みぎ(rooms[1])。★は中央下の1×1から入る。
 function trayG(t: any, p: any, o: any) {
   const ord = t.swap ? [1, 0] : [0, 1];
+  const cellX = (absRoom: number) => (ord[0] === absRoom ? 8 : 68); // そのへやが いま 左(8)か 右(68)か
   let g = `<rect x="3" y="16" width="94" height="44" rx="5" fill="#c9c9c9"/><rect x="5" y="18" width="90" height="40" rx="3" fill="none" stroke="#b3b3b3" stroke-width="2.5"/>`;
   const roomCell = (x: number, i: number) =>
     `<rect x="${x}" y="22" width="24" height="32" rx="3" fill="${p.cols[ord[i]]}"${o.blink ? ' class="blink"' : ''}/>`
     + `<text x="${x + 12}" y="41" text-anchor="middle" font-size="6.5" font-weight="800" fill="${isDark(p.cols[ord[i]]) ? '#ffffff' : '#222222'}">${p.rooms[ord[i]]}</text>`;
   g += roomCell(8, 0);                                                            // ひだりの へや
-  g += `<rect x="38" y="22" width="24" height="32" rx="3" fill="#f1f1f1"/><text x="50" y="41" text-anchor="middle" font-size="6" font-weight="700" fill="#8a8a8a">みち</text>`;
+  g += `<rect x="38" y="22" width="24" height="32" rx="3" fill="#f1f1f1"/>`;      // まんなか＝ラベルなし（みちの空き）
   g += roomCell(68, 1);                                                           // みぎの へや
   g += `<rect x="38" y="72" width="24" height="22" rx="3" fill="#ffffff" stroke="#b3b3b3" stroke-width="2.5"/>`; // 中央下の 1×1 スタート
-  g += `<rect x="44" y="52" width="12" height="24" fill="#ffffff"/>`;             // 中央の開口→スタートへの通路（壁とタイル上辺を抜く）
-  return g + (o.bare ? '' : startMark(50, 83));
+  g += `<rect x="44" y="52" width="12" height="24" fill="#ffffff"/>`;             // 中央の開口→スタートへの通路
+  if (!o.bare) g += startMark(50, 83);
+  // よそう＝くろいわく／じっさい＝あおいわく（タップ予想の結果を へやに表示）
+  const ring = (absRoom: number, color: string, pad: number) =>
+    `<rect x="${cellX(absRoom) - pad}" y="${22 - pad}" width="${24 + pad * 2}" height="${32 + pad * 2}" rx="4" fill="none" stroke="${color}" stroke-width="2.5"/>`;
+  if (o.pred && t.predRoom != null) g += ring(t.predRoom, '#222222', 1.5);
+  if (o.res && t.resRoom != null) g += ring(t.resRoom, '#2b8fd6', 4);
+  if (o.tap) {                                                                    // よそう画面：へやをタップで予想
+    g += `<rect data-act="pickRoom" data-v="${ord[0]}" x="6" y="20" width="28" height="36" fill="transparent" style="cursor:pointer"/>`;
+    g += `<rect data-act="pickRoom" data-v="${ord[1]}" x="66" y="20" width="28" height="36" fill="transparent" style="cursor:pointer"/>`;
+  }
+  return g;
 }
 // しめり じゅんび1/2「おきかた」：4×4グリッドに 3×1トレイ(row1/cols0-2)＋1×1スタート(row2/col1=まんなかの真下)が落ちる。
 function trayOkikataSVG(t: any, p: any) {
@@ -267,18 +279,35 @@ const V: Record<string, () => string> = {
     <div class="spacer"></div><div class="row">${st ? '<button class="ghost" data-act="setprev">もどる</button>' : ''}<button class="big" data-act="setnext">${st < 1 ? 'つぎへ' : 'じゅんび できた！'}</button></div></div></main>`;
   },
   yosou() {
-    return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(tri(), { pred: true, id: 'draw' })}</div><div class="panel">
-    <p class="q">${part().q}</p><p class="sub">★から ゆびで なぞろう。なんぼん かいても いいよ。</p>
+    const t = tri(), p = part();
+    if (p.map === 'tray') {  // しめり：線を描かず、いくと おもう へやを タップして よそう
+      return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { pred: true, tap: true })}</div><div class="panel">
+      <p class="q">${p.q}</p><p class="sub">いくと おもう へやを タッチしてね。</p>
+      <p class="err" role="alert">${esc(S.err)}</p><button class="big" data-act="yosouDone">よそう できた！</button>${hint('どっちに いきそう？')}</div></main>`;
+    }
+    return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { pred: true, id: 'draw' })}</div><div class="panel">
+    <p class="q">${p.q}</p><p class="sub">★から ゆびで なぞろう。なんぼん かいても いいよ。</p>
     <div class="row"><button class="ghost" data-act="undo" data-v="pred">ひとつ もどす</button><button class="ghost" data-act="clear" data-v="pred">ぜんぶ けす</button></div>
     <p class="err" role="alert">${esc(S.err)}</p><button class="big" data-act="yosouDone">よそう できた！</button>${hint('どこに いきそうかな？')}</div></main>`;
   },
   kansatsu() {
-    const o = part().obs;
-    return top(true) + `<main class="calm">${bugSVG(150, run().creature, tri().bug)}<p class="q">${CREATURES[run().creature].name}を よく みてね</p><p class="sub">がめんは みなくて だいじょうぶ。おわったら ボタンを おしてね。</p><div class="timer" id="timer">0:00</div>
-    <div class="row" style="justify-content:center"><button class="big" data-act="obsEnd" data-v="a">${o[0]}</button><button class="ghost" data-act="obsEnd" data-v="b">${o[1]}</button></div></main>`;
+    const p = part();
+    const head = top(true) + `<main class="calm">${bugSVG(150, run().creature, tri().bug)}<p class="q">${CREATURES[run().creature].name}を よく みてね</p><p class="sub">がめんは みなくて だいじょうぶ。おわったら ボタンを おしてね。</p><div class="timer" id="timer">0:00</div>`;
+    if (p.map === 'tray') {  // しめり：実際に いった へやを タップ
+      return head + `<p class="sub">どっちの へやに いった？</p><div class="row" style="justify-content:center;flex-wrap:wrap"><button class="big" data-act="obsRoom" data-v="0">${p.rooms[0]}</button><button class="big" data-act="obsRoom" data-v="1">${p.rooms[1]}</button><button class="ghost" data-act="obsRoom" data-v="x">うごかなかった</button></div></main>`;
+    }
+    const o = p.obs;
+    return head + `<div class="row" style="justify-content:center"><button class="big" data-act="obsEnd" data-v="a">${o[0]}</button><button class="ghost" data-act="obsEnd" data-v="b">${o[1]}</button></div></main>`;
   },
   kekka() {
-    const t = tri();
+    const t = tri(), pp = part();
+    if (pp.map === 'tray') {  // しめり：よそう(タップ)と じっさい(タップ)を 自動で くらべる
+      const moved = t.resRoom != null;
+      return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { pred: true, res: true })}</div><div class="panel">
+      <p class="q">よそうは どうだった？</p><p class="sub">くろいわく＝よそう／あおいわく＝じっさい${moved ? '' : '（うごかなかった）'}</p>
+      <div class="row">${Object.keys(RATE).map(k => `<button class="chip" data-act="rate" data-v="${k}" aria-pressed="${t.rating === k}">${RATE[k]}</button>`).join('')}</div>
+      <p class="err" role="alert">${esc(S.err)}</p><button class="big" data-act="kekkaNext">つぎへ</button></div></main>`;
+    }
     if (!S.cmp) return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { res: true, id: 'draw' })}</div><div class="panel">
       <p class="q">じっさいに とおった みちを なぞろう</p><p class="sub">あおい せんで かこう。もどった ところも そのまま。</p>
       <div class="row"><button class="ghost" data-act="undo" data-v="res">ひとつ もどす</button><button class="ghost" data-act="clear" data-v="res">ぜんぶ けす</button></div>
@@ -515,7 +544,19 @@ const ACT: Record<string, (v?: any) => void> = {
   setprev() { S.setStep--; render(); },
   undo(v) { (v === 'memo' ? S.memo.strokes : tri()[v]).pop(); save(); render(); },
   clear(v) { tri()[v] = []; ev('clear', { kind: v }); render(); },
-  yosouDone() { const t = tri(); if (!t.pred.length) { S.err = 'まず ちずに なぞってね'; return render(); } t.obsStart = Date.now(); ev('predict', {}); go('kansatsu'); },
+  yosouDone() {
+    const t = tri(), tray = part().map === 'tray';
+    if (tray ? t.predRoom == null : !t.pred.length) { S.err = tray ? 'いくと おもう へやを タッチしてね' : 'まず ちずに なぞってね'; return render(); }
+    t.obsStart = Date.now(); ev('predict', tray ? { predRoom: t.predRoom } : {}); go('kansatsu');
+  },
+  pickRoom(v) { const t = tri(); if (S.screen !== 'yosou') return; t.predRoom = +v; S.err = ''; ev('pickPred', { predRoom: t.predRoom }); render(); },
+  obsRoom(v) {
+    const t = tri(); t.obsEnd = Date.now();
+    if (v === 'x') { t.resRoom = null; t.outcome = 'うごかなかった'; }
+    else { t.resRoom = +v; t.outcome = part().rooms[+v]; }
+    t.rating = t.resRoom != null && t.resRoom === t.predRoom ? 'hit' : 'miss';  // 予想と同じへや=ぴったり、ちがえば=ちがった（手で直せる）
+    ev('observe', { outcome: t.outcome, resRoom: t.resRoom, rating: t.rating }); S.cmp = true; go('kekka');
+  },
   obsEnd(v) { const t = tri(); t.obsEnd = Date.now(); t.outcome = part().obs[v === 'a' ? 0 : 1]; ev('observe', { outcome: t.outcome }); S.cmp = false; go('kekka'); },
   resDone() { if (!tri().res.length) { S.err = 'じっさいの みちを なぞってね'; return render(); } S.cmp = true; render(); },
   recmp() { S.cmp = false; render(); },
