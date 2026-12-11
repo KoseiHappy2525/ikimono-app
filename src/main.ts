@@ -271,6 +271,7 @@ function foodG(t: any, p: any, o: any) {
   g += `<rect x="45" y="60" width="10" height="6" fill="#ffffff"/>`;                  // スタートの下の口（開口とつなぐ）
   if (!o.bare) g += startMark(50, 50);
   if (o.pred && t.predRoom != null) g += roomRing(wellX(t.predRoom) - 1.5, 4.5, 27, 29, '#222222'); // 予想した えさに くろいわく
+  if (o.res && t.resRoom != null) g += roomRing(wellX(t.resRoom) - 4, 2, 32, 34, '#2b8fd6');          // あつまった えさに あおいわく
   if (o.tap) [0, 1].forEach(i => { g += `<rect data-act="pickRoom" data-v="${ord[i]}" x="${FOOD_WELL_X[i] - 4}" y="2" width="32" height="64" fill="transparent" style="cursor:pointer"/>`; });
   return g;
 }
@@ -400,9 +401,13 @@ const V: Record<string, () => string> = {
       <div class="row">${Object.keys(RATE).map(k => `<button class="chip" data-act="rate" data-v="${k}" aria-pressed="${t.rating === k}">${RATE[k]}</button>`).join('')}</div>
       <p class="err" role="alert">${esc(S.err)}</p><button class="big" data-act="kekkaNext">つぎへ</button></div></main>`;
     }
-    if (pp.map === 'food') {  // えさ：よそう(タップした えさ)＋ あつまった/あつまらなかった を自動判定
-      return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { pred: true })}</div><div class="panel">
-      <p class="q">よそうは どうだった？</p><p class="sub">えらんだ えさ：${t.predRoom != null ? pp.rooms[t.predRoom] : '—'}（くろいわく）／けっか：${esc(t.outcome)}</p>
+    if (pp.map === 'food') {  // えさ：あつまった えさを ちずで タップ → よそう(くろ)と くらべて自動判定
+      const none = t.outcome === pp.obs[1];  // あつまらなかった
+      const guide = none ? 'けっか：あつまらなかった' : t.resRoom != null ? `けっか：${pp.rooms[t.resRoom]}に あつまった` : 'あつまった えさを ちずで タッチしてね。';
+      return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { pred: true, res: true, tap: true })}</div><div class="panel">
+      <p class="q">よそうは どうだった？</p><p class="sub">くろいわく＝よそう／あおいわく＝あつまった えさ</p>
+      <p class="sub">${guide}</p>
+      <div class="row"><button class="chip" data-act="resNone" aria-pressed="${none}">${pp.obs[1]}</button></div>
       <div class="row">${Object.keys(RATE).map(k => `<button class="chip" data-act="rate" data-v="${k}" aria-pressed="${t.rating === k}">${RATE[k]}</button>`).join('')}</div>
       <p class="err" role="alert">${esc(S.err)}</p><button class="big" data-act="kekkaNext">つぎへ</button></div></main>`;
     }
@@ -650,14 +655,14 @@ const ACT: Record<string, (v?: any) => void> = {
   pickRoom(v) {
     const t = tri(), p = part();
     if (S.screen === 'yosou') { t.predRoom = +v; S.err = ''; ev('pickPred', { predRoom: t.predRoom }); render(); return; }
-    if (S.screen === 'kekka' && isTapRoom(p)) {  // けっか：ちずの へやを押して じっさいを えらび直す（判定も つけ直す）
-      t.resRoom = +v; t.outcome = p.rooms[+v];
+    if (S.screen === 'kekka' && (isTapRoom(p) || p.map === 'food')) {  // けっか：ちずの へや/えさを押して じっさいを えらび直す（判定も つけ直す）
+      t.resRoom = +v; t.outcome = p.map === 'food' ? `${p.rooms[+v]}に ${p.obs[0]}` : p.rooms[+v];  // えさは「あまいに あつまった」（CSVでも分かる）
       t.rating = t.resRoom === t.predRoom ? 'hit' : 'miss'; S.err = '';
       ev('pickRes', { resRoom: t.resRoom, rating: t.rating }); render();
     }
   },
-  resNone() {  // けっか：「うごかなかった」に えらび直す
-    const t = tri(); t.resRoom = null; t.outcome = 'うごかなかった'; t.rating = 'miss'; S.err = '';
+  resNone() {  // けっか：「うごかなかった」（えさは「あつまらなかった」）に えらび直す
+    const t = tri(), p = part(); t.resRoom = null; t.outcome = p.map === 'food' ? p.obs[1] : 'うごかなかった'; t.rating = 'miss'; S.err = '';
     ev('pickRes', { resRoom: null, rating: t.rating }); render();
   },
   obsRoom(v) {
@@ -669,8 +674,8 @@ const ACT: Record<string, (v?: any) => void> = {
   },
   obsEnd(v) {
     const t = tri(), p = part(); t.obsEnd = Date.now(); t.outcome = p.obs[v === 'a' ? 0 : 1];
-    if (p.map === 'food') {  // えさ：あつまった(obs[0])=ぴったり、あつまらなかった=ちがった（手で直せる）
-      t.rating = v === 'a' ? 'hit' : 'miss';
+    if (p.map === 'food') {  // えさ：あつまった→けっかで どの えさか タップして判定／あつまらなかった=ちがった
+      t.resRoom = null; t.rating = v === 'a' ? null : 'miss';
       ev('observe', { outcome: t.outcome, rating: t.rating }); S.cmp = true; go('kekka');
     } else {                 // 迷路など：じっさいの線を描いてから手で判定
       ev('observe', { outcome: t.outcome }); S.cmp = false; go('kekka');
@@ -679,7 +684,12 @@ const ACT: Record<string, (v?: any) => void> = {
   resDone() { if (!tri().res.length) { S.err = 'じっさいの みちを なぞってね'; return render(); } S.cmp = true; render(); },
   recmp() { S.cmp = false; render(); },
   rate(v) { tri().rating = v; S.err = ''; ev('rate', { v }); render(); },
-  kekkaNext() { if (!tri().rating) { S.err = 'どれかを えらんでね'; return render(); } go('kaeru'); },
+  kekkaNext() {
+    const t = tri(), p = part();
+    if (p.map === 'food' && t.outcome === p.obs[0] && t.resRoom == null) { S.err = 'あつまった えさを ちずで タッチしてね'; return render(); }
+    if (!t.rating) { S.err = 'どれかを えらんでね'; return render(); }
+    go('kaeru');
+  },
   chg(v) { const c = tri().changes, i = c.indexOf(v); i < 0 ? c.push(v) : c.splice(i, 1); S.err = ''; save(); render(); },
   again() { const r = run(), t = tri(); if (!t.changes.length) { S.err = 'かえる ものを えらんでね'; return render(); } ev('change', { changes: t.changes.slice(), own: t.ownText }); r.trials.push(newTrial(t)); save(); S.cmp = false; go('junbi'); },
   rot(v) { const t = tri(); t.rot = (t.rot + Number(v) + 360) % 360; ev('rotate', { rot: t.rot }); render(); },
