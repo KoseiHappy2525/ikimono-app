@@ -4,7 +4,8 @@ import { Recorder, recordingSupported, checkMic } from './recorder';
 import { buildZip } from './export';
 import { stageAuto } from './stage';
 import { ttsSupported, speak, cancelSpeech } from './speech';
-import { CREATURES, PARTS } from './content'; // 生き物・パーツの中身（P1-8: データ外部化）
+import { CREATURES, PARTS } from './content';
+import { ART } from './content/art'; // 生き物・パーツの中身（P1-8: データ外部化）
 
 // ビルド時刻（vite.config.ts の define で埋め込み）。画面の版表示に使う。
 declare const __BUILD_ID__: string;
@@ -301,22 +302,22 @@ function mapSVG(t: any, o?: any) {
 }
 
 function bugSVG(w: number, ck?: string, v?: string) {
+  // 冊子の絵（src/content/art.ts）。消えたキー(旧waraji)はダンゴムシの絵で代用。v＝かえるで えらぶ大きさ（A/B/C）
   const key = ck || (run() && run().creature) || 'dango';
-  const c = CREATURES[key] || CREATURES.dango, k = ({ A: 1, B: 0.72, C: 0.88 } as Record<string, number>)[v || 'A']; // 消えたキー(旧waraji)はダンゴムシの絵で代用
-  if (key === 'tento') return `<svg width="${w}" height="${w * 0.7}" viewBox="0 0 40 28" aria-hidden="true"><g transform="translate(20 14) scale(${k}) translate(-20 -14)"><path d="M14 6 L11 2 M20 4 L20 1 M28 5 L31 2 M14 22 L11 26 M20 24 L20 27 M28 23 L31 26" stroke="#222222" stroke-width="1.4" stroke-linecap="round"/><ellipse cx="9" cy="14" rx="5" ry="5.5" fill="#222222"/><circle cx="6.5" cy="11.5" r="1.1" fill="#ffffff"/><circle cx="6.5" cy="16.5" r="1.1" fill="#ffffff"/><ellipse cx="23" cy="14" rx="13" ry="11" fill="${c.color}"/><path d="M11 14 H36" stroke="#222222" stroke-width="1.2"/>${[[16, 9], [25, 7], [31, 10.5], [16, 19], [25, 21], [31, 17.5]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.2" fill="#222222"/>`).join('')}</g></svg>`;
-  if (key === 'ari') return `<svg width="${w}" height="${w * 0.7}" viewBox="0 0 40 28" aria-hidden="true"><g transform="translate(20 14) scale(${k}) translate(-20 -14)"><circle cx="9" cy="14" r="4" fill="${c.color}"/><ellipse cx="18" cy="14" rx="4" ry="3.2" fill="${c.color}"/><ellipse cx="29" cy="14" rx="7" ry="5.5" fill="${c.color}"/><path d="M15 11 L12 5 M19 11 L20 5 M21 17 L24 23 M16 17 L13 23 M6 11 L3 6 M7 11 L5 4" stroke="${c.color}" stroke-width="1.4" stroke-linecap="round"/></g></svg>`;
-  return `<svg width="${w}" height="${w * 0.7}" viewBox="0 0 40 28" aria-hidden="true"><g transform="translate(20 14) scale(${k}) translate(-20 -14)"><ellipse cx="21" cy="15" rx="17" ry="10.5" fill="${c.color}"/>${[12, 17, 22, 27, 32].map(x => `<path d="M${x} 5.5 Q${x - 2} 15 ${x} 24.5" stroke="#ffffff" stroke-opacity=".35" stroke-width="1" fill="none"/>`).join('')}<circle cx="6.5" cy="13" r="1.6" fill="#ffffff"/></g></svg>`;
+  const a = ART[key] || ART.dango, k = ({ A: 1, B: 0.72, C: 0.88 } as Record<string, number>)[v || 'A'];
+  const [x, y, vw, vh] = a.vb.split(' ').map(Number), cx = x + vw / 2, cy = y + vh / 2;
+  return `<svg width="${w}" height="${w * 0.7}" viewBox="${a.vb}" aria-hidden="true"><g transform="translate(${cx} ${cy}) scale(${k}) translate(${-cx} ${-cy})">${a.g}</g></svg>`;
 }
 // まだ押せない（選んでいない）ときは主ボタンを薄く見せる。押せば理由が出るよう、無効にはしない
 const wait = (notReady: boolean) => notReady ? ' wait' : '';
 // けっかの凡例：わく（部屋・えさ）か せん（わかれみち）の色見本つき
 const legend = (a: string, b: string, line?: boolean) => `<p class="legend"><span><i class="sw p${line ? ' ln' : ''}"></i>${a}</span><span><i class="sw r${line ? ' ln' : ''}"></i>${b}</span></p>`;
-const hint = (txt: string) => `<div class="hint">${bugSVG(64)}<div class="bubble">こまったら：${txt}</div></div>`;
+const hint = (txt: string) => `<div class="hint">${bugSVG(80)}<div class="bubble">こまったら：${txt}</div></div>`;
 
 function top(problem: boolean) {
   const r = run();
   // 生き物名とパーツ名は2行に分ける（「ダンゴムシ・ワラジムシ」のように長くても ステップ表示を つぶさない）
-  const left = S.creature ? `<div class="blob">${CREATURES[S.creature].name}${problem && r ? '<small>' + PARTS[r.part].name + '</small>' : ''}</div>` : `<div class="blob">いきものに きいて みよう</div>`;
+  const left = S.creature ? `<div class="blob">${bugSVG(52, S.creature)}<span>${CREATURES[S.creature].name}${problem && r ? '<small>' + PARTS[r.part].name + '</small>' : ''}</span></div>` : `<div class="blob"><span>いきものに きいて みよう</span></div>`;
   const mid = problem ? `<div class="tri">${tri().n}かいめ</div><ol class="steps">${STEPS.map((s, i) => `<li class="${i === STEP_OF[S.screen] ? 'on' : i < STEP_OF[S.screen] ? 'done' : ''}">${s}</li>`).join('')}</ol>` : '<div class="spacer"></div>';
   return `<header class="top">${left}${mid}${problem ? '<button class="bikkuri" data-act="memo">びっくり！</button>' : ''}<button class="endbtn" data-act="endAsk">おしまい</button></header>`;
 }
@@ -331,7 +332,7 @@ const V: Record<string, () => string> = {
     return `<div class="intro"><div><h1>いきものに<br>きいて みよう</h1>
     <ol class="flow"><li><b>1</b>みたい いきものと パーツを えらぶ</li><li><b>2</b>よそうして、みて、くらべる</li><li><b>3</b>パーツを くみかえて、また ためす</li><li><b>4</b>わかった ことを こえで のこす</li></ol>
     <button class="big" data-act="begin">はじめる</button></div>
-    <div class="setart"><svg viewBox="0 0 240 180" width="100%" style="max-width:440px" aria-hidden="true"><rect x="10" y="40" width="110" height="110" rx="10" fill="#e6e6e6"/>${[0, 1, 2].map(i => [0, 1, 2].map(j => `<rect x="${16 + i * 34}" y="${46 + j * 34}" width="31" height="31" rx="4" fill="#c9c9c9"/>`).join('')).join('')}<rect x="130" y="40" width="100" height="110" rx="10" fill="#222"/><rect x="136" y="46" width="88" height="98" rx="6" fill="#fff"/><rect x="146" y="60" width="50" height="10" rx="5" fill="#ecc92e"/><rect x="146" y="80" width="68" height="6" rx="3" fill="#d9d8d2"/><rect x="146" y="94" width="58" height="6" rx="3" fill="#d9d8d2"/><rect x="146" y="116" width="40" height="16" rx="6" fill="#e4572e"/><g transform="translate(40 88)">${bugSVG(60, 'dango').replace('<svg', '<svg x="0" y="0"')}</g></svg></div></div>
+    <div class="setart"><svg viewBox="0 0 240 180" width="100%" style="max-width:440px" aria-hidden="true"><rect x="10" y="40" width="110" height="110" rx="10" fill="#ece5d6"/>${[0, 1, 2].map(i => [0, 1, 2].map(j => `<rect x="${16 + i * 34}" y="${46 + j * 34}" width="31" height="31" rx="4" fill="#d6cab2"/>`).join('')).join('')}<rect x="130" y="40" width="100" height="110" rx="10" fill="#3a2f25"/><rect x="136" y="46" width="88" height="98" rx="6" fill="#fff"/><rect x="146" y="60" width="50" height="10" rx="5" fill="#ecc92e"/><rect x="146" y="80" width="68" height="6" rx="3" fill="#e2d8c4"/><rect x="146" y="94" width="58" height="6" rx="3" fill="#e2d8c4"/><rect x="146" y="116" width="40" height="16" rx="6" fill="#2f5a3b"/><g transform="translate(40 88)">${bugSVG(60, 'dango').replace('<svg', '<svg x="0" y="0"')}</g></svg></div></div>
     <div class="gate" id="adult-gate" aria-hidden="true" title="おとなのかた：ここを3びょう ながおしで きろく画面"></div>
     <div class="ver" aria-hidden="true">v ${BUILD_ID}</div>`;
   },
@@ -467,7 +468,7 @@ const V: Record<string, () => string> = {
     <div class="spacer"></div><div class="acts"><button class="big" data-act="recDone">きろく できた！</button></div></div></main>`;
   },
   release() {
-    return `<main class="wide"><p class="q" style="font-size:clamp(30px,4vw,42px)">さいごに、いきものを<br>もとの ばしょに かえそう</p>
+    return `<main class="wide pick"><p class="q" style="font-size:clamp(30px,4vw,42px)">さいごに、いきものを<br>もとの ばしょに かえそう</p>
     <ol class="howto"><li><b>1</b>フタを そっと あけよう</li><li><b>2</b>スプーンで やさしく すくおう</li><li><b>3</b>みつけた ばしょに かえそう<span class="sub">いしの した なら いしも もどしてね</span></li><li><b>4</b>てを あらおう</li></ol>
     <div class="row"><button class="big" data-act="released">かえした！</button><button class="ghost" data-act="backFromEnd">まだ つづける</button></div></main>`;
   },
