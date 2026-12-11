@@ -7,7 +7,7 @@ export const CREATURES: Record<string, Creature> = {
   dango: {
     name: 'ダンゴムシ',
     color: '#4a4a7a',
-    parts: ['wakare', 'shimeri', 'akari'],
+    parts: ['wakare', 'shimeri', 'iro'],
     catch: [
       'いしや うえきばちの したを そっと めくって さがそう',
       'あみの スプーンで つちごと すくおう',

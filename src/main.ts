@@ -64,6 +64,8 @@ const sess = () => { const s = store.sessions[store.sessions.length - 1]; return
 const run = () => { const s = sess(); return s && s.runs.length ? s.runs[s.runs.length - 1] : null; };
 const tri = () => { const r = run(); return r ? r.trials[r.trials.length - 1] : null; };
 const part = () => PARTS[run().part];
+// 研究者画面の表示用。内容差し替えで消えたキーの古い記録でも落ちないよう、名前が無ければキーを出す。
+const partName = (k: string) => (PARTS[k] ? PARTS[k].name : k);
 const ev = (type: string, data?: any) => { const s = sess(); if (!s) return; s.events.push(Object.assign({ t: Date.now(), screen: S.screen, run: s.runs.length, type }, data || {})); save(); };
 
 function newTrial(prev?: any) {
@@ -311,7 +313,7 @@ const V: Record<string, () => string> = {
     <p class="sample">記録はこのiPadのブラウザの中にだけ保存されます。毎回終わったら下のボタンでコピーして書き出してください。</p>
     <div class="row"><button class="ghost" data-act="checkMic">マイクを確認</button><span class="sub">${{ '': '準備のときに一度押して、マイクの使用を許可しておいてください（録音に必要）。', checking: '確認中…', ok: '✓ マイクは使えます。', denied: '✗ マイクが許可されていません。iPadの設定＞Safari（またはこのアプリ）＞マイク を確認してください。', error: '✗ このブラウザでは録音できません（HTTPS接続か確認してください）。' }[S.micCheck] || ''}</span></div>
     <div class="scroll"><table><thead><tr><th>ID</th><th>開始</th><th>生き物</th><th>パーツ</th><th>試行</th><th>評価の並び</th><th>変えたこと</th><th>終わり方</th><th>わかったこと</th><th>大人メモ</th><th>目安</th><th>判定</th></tr></thead><tbody>
-    ${runs.map(({ s, r }: any) => { const a = stageAuto(r), d = r.trials.filter((t: any) => t.rating); return `<tr><td>${esc(s.pid)}</td><td>${new Date(r.startedAt).toLocaleString('ja-JP')}</td><td>${CREATURES[r.creature].name}</td><td>${PARTS[r.part].name}</td><td>${d.length}</td><td>${d.map((t: any) => ({ hit: '○', near: '△', miss: '×' } as Record<string, string>)[t.rating]).join(' ')}</td><td>${esc(d.flatMap((t: any) => t.changes).join(' '))}</td><td>${END_LABEL(r)}</td><td>${esc(r.reflect && r.reflect.text)}</td><td>${esc(r.reflect && r.reflect.note)}</td><td>${a === null ? '—' : a}</td><td>${r.stageFinal ?? '—'}</td></tr>`; }).join('') || '<tr><td colspan="12">まだ記録はありません</td></tr>'}
+    ${runs.map(({ s, r }: any) => { const a = stageAuto(r), d = r.trials.filter((t: any) => t.rating); return `<tr><td>${esc(s.pid)}</td><td>${new Date(r.startedAt).toLocaleString('ja-JP')}</td><td>${CREATURES[r.creature].name}</td><td>${partName(r.part)}</td><td>${d.length}</td><td>${d.map((t: any) => ({ hit: '○', near: '△', miss: '×' } as Record<string, string>)[t.rating]).join(' ')}</td><td>${esc(d.flatMap((t: any) => t.changes).join(' '))}</td><td>${END_LABEL(r)}</td><td>${esc(r.reflect && r.reflect.text)}</td><td>${esc(r.reflect && r.reflect.note)}</td><td>${a === null ? '—' : a}</td><td>${r.stageFinal ?? '—'}</td></tr>`; }).join('') || '<tr><td colspan="12">まだ記録はありません</td></tr>'}
     </tbody></table></div>
     <p class="sample">目安：0 結果を記録／1 予想とのズレ（△×や「えっ！」）／2 「わかったこと」の答えあり／3 さらに、変えてもう一度ためした。判定は自分で選んでください。</p>
     <h3 style="margin:16px 0 4px">くわしく（回ごと：録音の再生・書き起こし・段階）</h3>
@@ -334,7 +336,7 @@ function adultCard(s: any, r: any, i: number) {
   const audio = (r.reflect && r.reflect.audio) || [];
   const marks = d.map((t: any) => ({ hit: '○', near: '△', miss: '×' } as Record<string, string>)[t.rating]).join(' ') || '—';
   return `<div class="rcard">
-    <div class="row" style="justify-content:space-between"><div><b>${i + 1}.</b> ${esc(s.pid) || '(ID未設定)'}　${CREATURES[r.creature].name}・${PARTS[r.part].name}</div><span class="sub">${new Date(r.startedAt).toLocaleString('ja-JP')}</span></div>
+    <div class="row" style="justify-content:space-between"><div><b>${i + 1}.</b> ${esc(s.pid) || '(ID未設定)'}　${CREATURES[r.creature].name}・${partName(r.part)}</div><span class="sub">${new Date(r.startedAt).toLocaleString('ja-JP')}</span></div>
     <div class="sub">${d.length}回／評価 ${marks}／終わり ${END_LABEL(r)}</div>
     <div class="sub">録音：${audio.length ? `<div class="cliplist">${audio.map((x: any, j: number) => `<div class="clip"><span class="sub" style="flex:none">${j + 1}</span><audio controls preload="none" data-audio-id="${esc(x.id)}"></audio></div>`).join('')}</div>` : 'なし'}</div>
     <label class="rfield">わかったこと（書き起こし）<textarea data-rtext="${r.id}" rows="2" placeholder="録音を聞いて、子どもの言ったことを書き起こす">${esc(r.reflect ? r.reflect.text : '')}</textarea></label>
@@ -443,7 +445,9 @@ function restoreUI() {
   let screen = ui.screen;
 
   if (needRun.includes(screen)) {
-    if (s && r && t) {
+    // 進行中の run が、いまのコンテンツに無いパーツ（例: 旧キー）を指していたら
+    // 復帰せずパーツ選びへ戻す。内容差し替えで保存データが壊れていてもクラッシュしない。
+    if (s && r && t && PARTS[r.part]) {
       S.creature = r.creature; // 進行中の run に合わせる（確実）
       if (screen === 'set') S.setStep = Math.min(Math.max(S.setStep | 0, 0), 1);
       if (screen === 'rec' && !r.reflect) screen = 'kaeru';   // 反省がまだなら一つ戻す
