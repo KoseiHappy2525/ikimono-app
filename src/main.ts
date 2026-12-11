@@ -316,7 +316,7 @@ function bugSVG(w: number, ck?: string, v?: string) {
 const wait = (notReady: boolean) => notReady ? ' wait' : '';
 // けっかの凡例：わく（部屋・えさ）か せん（わかれみち）の色見本つき
 const legend = (a: string, b: string, line?: boolean) => `<p class="legend"><span><i class="sw p${line ? ' ln' : ''}"></i>${a}</span><span><i class="sw r${line ? ' ln' : ''}"></i>${b}</span></p>`;
-const hint = (txt: string) => `<div class="hint">${bugSVG(80)}<div class="bubble">こまったら：${txt}</div></div>`;
+const hint = (txt: string) => `<div class="hint">${bugSVG(100)}<div class="bubble">こまったら：${txt}</div></div>`;
 
 function top(problem: boolean) {
   const r = run();
@@ -341,13 +341,13 @@ const V: Record<string, () => string> = {
     <div class="ver" aria-hidden="true">v ${BUILD_ID}</div>`;
   },
   creature() {
-    return top(false) + `<main class="wide pick"><p class="q">きょうは どの いきものを みる？</p><div class="pickers">${Object.keys(CREATURES).map(k => `<button class="pk" data-act="pickCreature" data-v="${k}">${bugSVG(180, k)}<span>${CREATURES[k].name.replace('・', '・<wbr>')}</span></button>`).join('')}</div></main>`;
+    return top(false) + `<main class="wide pick creatures"><p class="q">きょうは どの いきものを みる？</p><div class="pickers">${Object.keys(CREATURES).map(k => `<button class="pk" data-act="pickCreature" data-v="${k}">${bugSVG(290, k)}<span>${CREATURES[k].name.replace('・', '・<wbr>')}</span></button>`).join('')}</div></main>`;
   },
   parts() {
     const c = CREATURES[S.creature], s = sess();
     const did = (k: string) => s.runs.filter((r: any) => r.creature === S.creature && r.part === k && r.reflect).length;
-    return top(false) + `<main class="wide pick"><div class="row">${bugSVG(70, S.creature)}<p class="q" style="flex:1">${c.name}で どの パーツを ためす？</p><button class="ghost" data-act="howto">つかまえかたを みる</button></div>
-    <div class="pickers">${c.parts.map((k: string) => `<button class="pk" data-act="pickPart" data-v="${k}">${did(k) ? `<span class="badge">${did(k)}かい やった</span>` : ''}${mapSVG(newTrial(), { part: k, cls: '' }).replace('<svg', '<svg width="150" height="150"')}<span>${PARTS[k].name.replace('・', '・<br>')}</span><small>${PARTS[k].q}</small></button>`).join('')}</div>
+    return top(false) + `<main class="wide pick parts"><div class="row">${bugSVG(90, S.creature)}<p class="q" style="flex:1">${c.name}で どの パーツを ためす？</p><button class="ghost" data-act="howto">つかまえかたを みる</button></div>
+    <div class="pickers">${c.parts.map((k: string) => `<button class="pk" data-act="pickPart" data-v="${k}">${did(k) ? `<span class="badge">${did(k)}かい やった</span>` : ''}${mapSVG(newTrial(), { part: k, cls: '' }).replace('<svg', '<svg width="160" height="160"')}<span>${PARTS[k].name.replace('・', '・<br>')}</span><small>${PARTS[k].q}</small></button>`).join('')}</div>
     <div class="row"><button class="ghost" data-act="toCreature">いきものを えらびなおす</button></div></main>`;
   },
   set() {
@@ -391,7 +391,7 @@ const V: Record<string, () => string> = {
   },
   kansatsu() {
     const p = part();
-    const head = top(true) + `<main class="calm">${bugSVG(150, run().creature, tri().bug)}<p class="q">${CREATURES[run().creature].name}を よく みてね</p><p class="sub">がめんは みなくて だいじょうぶ。おわったら ボタンを おしてね。</p><div class="timer" id="timer">0:00</div>`;
+    const head = top(true) + `<main class="calm">${bugSVG(220, run().creature, tri().bug)}<p class="q">${CREATURES[run().creature].name}を よく みてね</p><p class="sub">がめんは みなくて だいじょうぶ。おわったら ボタンを おしてね。</p><div class="timer" id="timer">0:00</div>`;
     if (isTapRoom(p)) {  // しめり・いろ：実際に いった へやを タップ
       return head + `<p class="sub">どっちの へやに いった？</p><div class="row" style="justify-content:center;flex-wrap:wrap"><button class="big" data-act="obsRoom" data-v="0">${p.rooms[0]}</button><button class="big" data-act="obsRoom" data-v="1">${p.rooms[1]}</button><button class="ghost" data-act="obsRoom" data-v="x">うごかなかった</button></div></main>`;
     }
@@ -402,7 +402,7 @@ const V: Record<string, () => string> = {
     const t = tri(), pp = part();
     if (isTapRoom(pp)) {  // しめり・いろ：よそう(タップ)と じっさい(タップ)を 自動で くらべる。ちずの へやを押して じっさいを えらび直せる
       const moved = t.resRoom != null;
-      return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { pred: true, res: true, tap: true })}</div><div class="panel">
+      return top(true) + `<main class="stage kekka"><div class="mapbox">${mapSVG(t, { pred: true, res: true, tap: true })}</div><div class="panel">
       <p class="q">よそうは どうだった？</p>${legend('よそう', 'じっさい')}
       <p class="sub">じっさいに いった へやを ちずで タッチしてね。</p>
       <div class="row"><button class="chip" data-act="resNone" aria-pressed="${!moved}">うごかなかった</button></div>
@@ -412,18 +412,18 @@ const V: Record<string, () => string> = {
     if (pp.map === 'food') {  // えさ：あつまった えさを ちずで タップ → よそう(くろ)と くらべて自動判定
       const none = t.outcome === pp.obs[1];  // あつまらなかった
       const guide = none ? 'けっか：あつまらなかった' : t.resRoom != null ? `けっか：${pp.rooms[t.resRoom]}に あつまった` : 'あつまった えさを ちずで タッチしてね。';
-      return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { pred: true, res: true, tap: true })}</div><div class="panel">
+      return top(true) + `<main class="stage kekka"><div class="mapbox">${mapSVG(t, { pred: true, res: true, tap: true })}</div><div class="panel">
       <p class="q">よそうは どうだった？</p>${legend('よそう', 'あつまった えさ')}
       <p class="sub">${guide}</p>
       <div class="row"><button class="chip" data-act="resNone" aria-pressed="${none}">${pp.obs[1]}</button></div>
       <div class="row">${Object.keys(RATE).map(k => `<button class="chip" data-act="rate" data-v="${k}" aria-pressed="${t.rating === k}">${RATE[k]}</button>`).join('')}</div>
       <div class="spacer"></div><p class="err" role="alert">${esc(S.err)}</p><div class="acts"><button class="big${wait(!t.rating || (pp.map === 'food' && t.outcome === pp.obs[0] && t.resRoom == null))}" data-act="kekkaNext">つぎへ</button></div></div></main>`;
     }
-    if (!S.cmp) return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { res: true, id: 'draw' })}</div><div class="panel">
+    if (!S.cmp) return top(true) + `<main class="stage kekka"><div class="mapbox">${mapSVG(t, { res: true, id: 'draw' })}</div><div class="panel">
       <p class="q">じっさいに とおった みちを なぞろう</p><p class="sub">あおい せんで かこう。もどった ところも そのまま。</p>
       <div class="row"><button class="ghost" data-act="undo" data-v="res">ひとつ もどす</button><button class="ghost" data-act="clear" data-v="res">ぜんぶ けす</button></div>
       <div class="spacer"></div>${hint('もどった ところも かこう')}<p class="err" role="alert">${esc(S.err)}</p><div class="acts"><button class="big${wait(!t.res.length)}" data-act="resDone">よそうと くらべる</button></div></div></main>`;
-    return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { pred: true, res: true })}</div><div class="panel">
+    return top(true) + `<main class="stage kekka"><div class="mapbox">${mapSVG(t, { pred: true, res: true })}</div><div class="panel">
       <p class="q">よそうは どうだった？</p>${legend('よそう', 'じっさい', true)}
       <div class="row">${Object.keys(RATE).map(k => `<button class="chip" data-act="rate" data-v="${k}" aria-pressed="${t.rating === k}">${RATE[k]}</button>`).join('')}</div>
       <div class="row"><button class="ghost" data-act="recmp">せんを かきなおす</button></div>
@@ -433,7 +433,7 @@ const V: Record<string, () => string> = {
     const t = tri(), p = part();
     const q = t.rating === 'hit' ? 'ほんとうに いつも そう なるかな？' : 'どうして よそうと ちがったのかな？';
     return top(true) + `<main class="stage kaeru"><div class="panel"><p class="sub">${RATE[t.rating]} ひとへ</p><p class="q">${q}<br>なにかを かえて、もう いちど ためそう！</p>${history()}${hint(p.hint)}</div>
-    <div class="panel"><p class="q" style="font-size:26px">なにを かえる？（いくつでも）</p><div class="grid2">${p.chg.map((k: string) => `<button class="card${k === p.key ? ' key' : ''}" data-act="chg" data-v="${k}" aria-pressed="${t.changes.includes(k)}">${CHG[k]}</button>`).join('')}</div>
+    <div class="panel"><p class="q" style="font-size:32px">なにを かえる？（いくつでも）</p><div class="grid2${p.chg.length > 3 ? ' many' : ''}">${p.chg.map((k: string) => `<button class="card${k === p.key ? ' key' : ''}" data-act="chg" data-v="${k}" aria-pressed="${t.changes.includes(k)}">${CHG[k]}</button>`).join('')}</div>
     ${t.changes.includes('own') ? `<input data-field="ownText" placeholder="なにを かえる？" value="${esc(t.ownText)}" aria-label="じぶんで かんがえた こと">` : ''}
     <div class="spacer"></div><p class="err" role="alert">${esc(S.err)}</p><div class="acts"><button class="big${wait(!t.changes.length)}" data-act="again">これで ためす</button></div>
     <div class="acts"><button class="ghost" data-act="toRec" data-v="understood">わかった きが する！</button><button class="ghost" data-act="toRec" data-v="stop">この パーツは ここまで</button></div></div></main>`;
@@ -444,7 +444,8 @@ const V: Record<string, () => string> = {
     if (ch.includes('start')) tools.push(['start', '★ スタートを えらぶ']);
     if (ch.includes('gate')) tools.push(['gate', 'でぐちを ふさぐ／あける']);
     if (tools.length && !tools.find(x => x[0] === S.jtool)) S.jtool = tools[0][0];
-    return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { edit: tools.length > 0, id: 'jmap' })}</div><div class="panel">
+    const busy = [ch.includes('rot'), ch.includes('swap'), tools.length > 0, ch.includes('bug'), ch.includes('own')].filter(Boolean).length >= 3; // かえる ものが多いときは部品を小さめに
+    return top(true) + `<main class="stage junbi${busy ? ' busy' : ''}"><div class="mapbox">${mapSVG(t, { edit: tools.length > 0, id: 'jmap' })}</div><div class="panel">
     <p class="q">ちずで かえて みよう</p><p class="sub">かえたら、キットの パーツも おなじに してね。</p>
     ${ch.includes('rot') ? `<div class="row"><button class="ghost" data-act="rot" data-v="-90">ひだりに まわす</button><button class="ghost" data-act="rot" data-v="90">みぎに まわす</button><span class="sub">${t.rot}ど</span></div>` : ''}
     ${ch.includes('swap') ? `<div class="row"><button class="ghost" data-act="swap">へやを いれかえる</button></div>` : ''}
@@ -471,12 +472,12 @@ const V: Record<string, () => string> = {
     <div class="spacer"></div><div class="acts"><button class="big" data-act="recDone">きろく できた！</button></div></div></main>`;
   },
   release() {
-    return `<main class="wide pick"><p class="q" style="font-size:clamp(30px,4vw,42px)">さいごに、いきものを<br>もとの ばしょに かえそう</p>
+    return `<main class="wide pick"><p class="q" style="font-size:clamp(38px,5vw,54px)">さいごに、いきものを<br>もとの ばしょに かえそう</p>
     <ol class="howto"><li><b>1</b>フタを そっと あけよう</li><li><b>2</b>スプーンで やさしく すくおう</li><li><b>3</b>みつけた ばしょに かえそう<span class="sub">いしの した なら いしも もどしてね</span></li><li><b>4</b>てを あらおう</li></ol>
     <div class="acts"><button class="ghost" data-act="backFromEnd">まだ つづける</button><button class="big" data-act="released">かえした！</button></div></main>`;
   },
   bye() {
-    return `<main class="calm">${bugSVG(160, S.creature || 'dango')}<p class="q">いきものに きいて くれて ありがとう！</p><p class="sub">また いっしょに ためそうね。</p><button class="big" data-act="toIntro">さいしょに もどる</button></main>`;
+    return `<main class="calm">${bugSVG(240, S.creature || 'dango')}<p class="q">いきものに きいて くれて ありがとう！</p><p class="sub">また いっしょに ためそうね。</p><button class="big" data-act="toIntro">さいしょに もどる</button></main>`;
   },
   adult() {
     const runs = store.sessions.flatMap((s: any) => s.runs.map((r: any) => ({ s, r })));
