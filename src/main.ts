@@ -250,38 +250,43 @@ function pairOkikataSVG(t: any, p: any) {
   const startTile = `<g class="dropin" style="animation-delay:.35s"><rect x="26.5" y="26.5" width="22" height="22" rx="4" fill="#ffffff" stroke="#cbcbcb" stroke-width="2.5"/>${startMark(37.5, 37.5)}</g>`; // 間(col1/row1)の 1×1
   return `<svg class="map" viewBox="-10 -10 120 120" role="img" aria-label="${p.name}の おきかた">${grid}${rooms}${startTile}</svg>`;
 }
-// えさ用の地図：実物キット「えさパーツ3x3（左奥・右奥の2か所にくぼみ＝甘い/しょっぱい、中央に1×1スタート）」。
+// えさ用の地図：実物キット「えさパーツ3x3」＝ U字（左の列3マス・右の列3マス・下の真ん中1マス）。
+// 中央と上の真ん中は穴。中はひとつながりのU字の通路で、左右の腕の上端(左上・右上)に くぼみ＝あまい/しょっぱい。
+// 中央の穴に 1×1スタートを置き、穴の下側の開口から 下の通路へ出る（★→下→左右→腕を上がって えさ）。
 // あつまると おもう えさを タップして よそう。みる=あつまった/あつまらなかった なので じっさいのわくは無し。
+const FOOD_WELL_X = [6, 70];                  // 左・右の くぼみ（腕の上端）の x
 function foodG(t: any, p: any, o: any) {
-  const ord = t.swap ? [1, 0] : [0, 1];      // ord[0]=左の食べ物の絶対index, ord[1]=右
-  const slot = [[22, 24], [78, 24]];         // 左奥・右奥の 食べ物(皿)の中心
-  const slotOf = (absFood: number) => (ord[0] === absFood ? slot[0] : slot[1]);
-  let g = `<rect x="2" y="2" width="96" height="96" rx="6" fill="#c9c9c9"/><rect x="4.5" y="4.5" width="91" height="91" rx="4" fill="none" stroke="#b3b3b3" stroke-width="2.5"/>`;
-  // ★(中央下)から 左右奥の食べ物へ つながる通路（白）
-  g += `<path d="M50 72 L50 52 L22 30 M50 52 L78 30" stroke="#ffffff" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
-  [0, 1].forEach(i => {                       // i=0は左スロット, i=1は右スロット
-    const [cx, cy] = slot[i], abs = ord[i];
-    g += `<circle cx="${cx}" cy="${cy}" r="15" fill="#ffffff" stroke="#b3b3b3" stroke-width="2.5"/>`;  // くぼみ(皿)
-    g += `<circle cx="${cx}" cy="${cy}" r="11" fill="${p.cols[abs]}"${o.blink ? ' class="blink"' : ''}/>`; // 食べ物
-    g += `<text x="${cx}" y="${cy + 29}" text-anchor="middle" font-size="7" font-weight="800" fill="#333333">${p.rooms[abs]}</text>`; // ラベル(皿の下)
+  const ord = t.swap ? [1, 0] : [0, 1];      // ord[0]=左の えさの絶対index, ord[1]=右
+  const wellX = (absFood: number) => (ord[0] === absFood ? FOOD_WELL_X[0] : FOOD_WELL_X[1]);
+  let g = `<path d="M2 2H34V66H66V2H98V98H2Z" fill="#c9c9c9" stroke="#b3b3b3" stroke-width="2.5" stroke-linejoin="round"/>`; // U字の本体（かべ）
+  g += `<path d="M6 6H30V70H70V6H94V94H6Z" fill="#f1f1f1"/>`;                       // U字の通路（ゆか）
+  g += `<rect x="44" y="60" width="12" height="13" fill="#f1f1f1"/>`;                 // 穴の下側の開口（スタート→下の通路）
+  [0, 1].forEach(i => {                       // i=0は左の腕, i=1は右の腕
+    const x = FOOD_WELL_X[i], abs = ord[i];
+    g += `<rect x="${x}" y="6" width="24" height="26" rx="2" fill="${p.cols[abs]}"${o.blink ? ' class="blink"' : ''}/>`; // くぼみ（えさ）
+    g += `<text x="${x + 12}" y="21" text-anchor="middle" font-size="4.8" font-weight="800" fill="${isDark(p.cols[abs]) ? '#ffffff' : '#222222'}">${p.rooms[abs]}</text>`;
   });
-  g += `<rect x="38" y="60" width="24" height="24" rx="3" fill="#ffffff" stroke="#b3b3b3" stroke-width="2.5"/>`; // 中央の 1×1 スタート
-  if (!o.bare) g += startMark(50, 72);
-  if (o.pred && t.predRoom != null) { const [cx, cy] = slotOf(t.predRoom); g += roomRing(cx - 18, cy - 18, 36, 36, '#222222'); } // 予想の食べ物に くろいわく
-  if (o.tap) [0, 1].forEach(i => { const [cx, cy] = slot[i]; g += `<rect data-act="pickRoom" data-v="${ord[i]}" x="${cx - 20}" y="${cy - 20}" width="40" height="46" fill="transparent" style="cursor:pointer"/>`; });
+  g += `<rect x="37" y="37" width="26" height="26" rx="3" fill="#ffffff" stroke="#b3b3b3" stroke-width="2.5"/>`; // 中央の穴に置く 1×1 スタート
+  g += `<rect x="45" y="60" width="10" height="6" fill="#ffffff"/>`;                  // スタートの下の口（開口とつなぐ）
+  if (!o.bare) g += startMark(50, 50);
+  if (o.pred && t.predRoom != null) g += roomRing(wellX(t.predRoom) - 1.5, 4.5, 27, 29, '#222222'); // 予想した えさに くろいわく
+  if (o.tap) [0, 1].forEach(i => { g += `<rect data-act="pickRoom" data-v="${ord[i]}" x="${FOOD_WELL_X[i] - 4}" y="2" width="32" height="64" fill="transparent" style="cursor:pointer"/>`; });
   return g;
 }
-// えさ じゅんび1/2「おきかた」：4×4グリッドに 3×3えさトレイ(cols0-2/rows0-2)＋中央(col1/row1)の1×1スタートが落ちる。
+// えさ じゅんび1/2「おきかた」：4×4グリッドに U字の えさパーツ(cols0-2/rows0-2、中央と上の真ん中は穴)が落ち、
+// つぎに 中央(col1/row1)へ 1×1スタートが落ちる。上の真ん中(col1/row0)は 空いたまま。
 function foodOkikataSVG(t: any, p: any) {
   const C = 25;
   let grid = '';
   for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++)
     grid += `<rect x="${c * C + 1.5}" y="${r * C + 1.5}" width="${C - 3}" height="${C - 3}" rx="3" fill="#ececec"/>`;
   const ord = t.swap ? [1, 0] : [0, 1];
-  const bowl = (cx: number, abs: number) => `<circle cx="${cx}" cy="13.5" r="8" fill="#ffffff" stroke="#bdbdbd" stroke-width="1.5"/><circle cx="${cx}" cy="13.5" r="5.5" fill="${p.cols[abs]}"/>`;
-  const tray = `<g class="dropin"><rect x="1.5" y="1.5" width="72" height="72" rx="4" fill="#cfcfcf" stroke="#bdbdbd" stroke-width="1.5"/>${bowl(13.5, ord[0])}${bowl(61.5, ord[1])}</g>`;
+  const well = (x: number, abs: number) => `<rect x="${x}" y="4" width="17" height="17" rx="2" fill="${p.cols[abs]}"/>`;
+  const u = `<g class="dropin"><path d="M1.5 1.5H24V50H51V1.5H73.5V73.5H1.5Z" fill="#cfcfcf" stroke="#bdbdbd" stroke-width="1.5" stroke-linejoin="round"/>`
+    + `<path d="M4 4H21V53H54V4H71V71H4Z" fill="#e3e3e3"/>${well(4, ord[0])}${well(54, ord[1])}`
+    + `<rect x="33.5" y="49" width="8" height="5" fill="#e3e3e3"/></g>`;          // 開口
   const startTile = `<g class="dropin" style="animation-delay:.3s"><rect x="26.5" y="26.5" width="22" height="22" rx="4" fill="#ffffff" stroke="#cbcbcb" stroke-width="2.5"/>${startMark(37.5, 37.5)}</g>`;
-  return `<svg class="map" viewBox="-10 -10 120 120" role="img" aria-label="${p.name}の おきかた">${grid}${tray}${startTile}</svg>`;
+  return `<svg class="map" viewBox="-10 -10 120 120" role="img" aria-label="${p.name}の おきかた">${grid}${u}${startTile}</svg>`;
 }
 function mapSVG(t: any, o?: any) {
   o = o || {};
