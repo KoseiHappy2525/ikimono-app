@@ -307,6 +307,10 @@ function bugSVG(w: number, ck?: string, v?: string) {
   if (key === 'ari') return `<svg width="${w}" height="${w * 0.7}" viewBox="0 0 40 28" aria-hidden="true"><g transform="translate(20 14) scale(${k}) translate(-20 -14)"><circle cx="9" cy="14" r="4" fill="${c.color}"/><ellipse cx="18" cy="14" rx="4" ry="3.2" fill="${c.color}"/><ellipse cx="29" cy="14" rx="7" ry="5.5" fill="${c.color}"/><path d="M15 11 L12 5 M19 11 L20 5 M21 17 L24 23 M16 17 L13 23 M6 11 L3 6 M7 11 L5 4" stroke="${c.color}" stroke-width="1.4" stroke-linecap="round"/></g></svg>`;
   return `<svg width="${w}" height="${w * 0.7}" viewBox="0 0 40 28" aria-hidden="true"><g transform="translate(20 14) scale(${k}) translate(-20 -14)"><ellipse cx="21" cy="15" rx="17" ry="10.5" fill="${c.color}"/>${[12, 17, 22, 27, 32].map(x => `<path d="M${x} 5.5 Q${x - 2} 15 ${x} 24.5" stroke="#ffffff" stroke-opacity=".35" stroke-width="1" fill="none"/>`).join('')}<circle cx="6.5" cy="13" r="1.6" fill="#ffffff"/></g></svg>`;
 }
+// まだ押せない（選んでいない）ときは主ボタンを薄く見せる。押せば理由が出るよう、無効にはしない
+const wait = (notReady: boolean) => notReady ? ' wait' : '';
+// けっかの凡例：わく（部屋・えさ）か せん（わかれみち）の色見本つき
+const legend = (a: string, b: string, line?: boolean) => `<p class="legend"><span><i class="sw p${line ? ' ln' : ''}"></i>${a}</span><span><i class="sw r${line ? ' ln' : ''}"></i>${b}</span></p>`;
 const hint = (txt: string) => `<div class="hint">${bugSVG(64)}<div class="bubble">こまったら：${txt}</div></div>`;
 
 function top(problem: boolean) {
@@ -319,7 +323,7 @@ function top(problem: boolean) {
 function history() {
   const done = run().trials.filter((t: any) => t.rating);
   if (!done.length) return '';
-  return `<div><p class="sub" style="margin-bottom:6px">これまでに ためした こと</p><div class="hist">${done.map((t: any) => `<div class="th">${mapSVG(t, { pred: true, res: true, cls: '' })}${t.n}かいめ・${RATE[t.rating].replace(' ', '')}</div>`).join('')}</div></div>`;
+  return `<div><p class="sub" style="margin-bottom:6px">これまでに ためした こと</p><div class="hist">${done.map((t: any) => `<div class="th">${mapSVG(t, { pred: true, res: true, cls: '' })}${t.n}かいめ<br>${RATE[t.rating]}</div>`).join('')}</div></div>`;
 }
 
 const V: Record<string, () => string> = {
@@ -332,13 +336,12 @@ const V: Record<string, () => string> = {
     <div class="ver" aria-hidden="true">v ${BUILD_ID}</div>`;
   },
   creature() {
-    return top(false) + `<main class="wide"><p class="q">きょうは どの いきものを みる？</p><div class="pickers">${Object.keys(CREATURES).map(k => `<button class="pk" data-act="pickCreature" data-v="${k}">${bugSVG(150, k)}<span>${CREATURES[k].name.replace('・', '・<wbr>')}</span></button>`).join('')}</div>
-    <p class="sample">試作版：生き物・パーツ・捕まえ方の内容は仮です。</p></main>`;
+    return top(false) + `<main class="wide pick"><p class="q">きょうは どの いきものを みる？</p><div class="pickers">${Object.keys(CREATURES).map(k => `<button class="pk" data-act="pickCreature" data-v="${k}">${bugSVG(180, k)}<span>${CREATURES[k].name.replace('・', '・<wbr>')}</span></button>`).join('')}</div></main>`;
   },
   parts() {
     const c = CREATURES[S.creature], s = sess();
     const did = (k: string) => s.runs.filter((r: any) => r.creature === S.creature && r.part === k && r.reflect).length;
-    return top(false) + `<main class="wide"><div class="row">${bugSVG(70, S.creature)}<p class="q" style="flex:1">${c.name}で どの パーツを ためす？</p><button class="ghost" data-act="howto">つかまえかたを みる</button></div>
+    return top(false) + `<main class="wide pick"><div class="row">${bugSVG(70, S.creature)}<p class="q" style="flex:1">${c.name}で どの パーツを ためす？</p><button class="ghost" data-act="howto">つかまえかたを みる</button></div>
     <div class="pickers">${c.parts.map((k: string) => `<button class="pk" data-act="pickPart" data-v="${k}">${did(k) ? `<span class="badge">${did(k)}かい やった</span>` : ''}${mapSVG(newTrial(), { part: k, cls: '' }).replace('<svg', '<svg width="150" height="150"')}${PARTS[k].name}<small>${PARTS[k].q}</small></button>`).join('')}</div>
     <div class="row"><button class="ghost" data-act="toCreature">いきものを えらびなおす</button></div></main>`;
   },
@@ -366,7 +369,7 @@ const V: Record<string, () => string> = {
     const cName = CREATURES[run().creature].name;
     const txt = [[`「${p.name}」の パーツを グリッドに おこう`, 'うえから おりてくるよ。'], [p.set2, `さいごに ★に ${cName}を おいて フタを しめよう。`]][st];
     return top(true) + `<main class="stage"><div class="setart">${art}</div><div class="panel"><p class="sub">じゅんび ${st + 1} / 2</p><p class="q">${txt[0]}</p><p class="sub">${txt[1]}</p>
-    <div class="spacer"></div><div class="row">${st ? '<button class="ghost" data-act="setprev">もどる</button>' : ''}<button class="big" data-act="setnext">${st < 1 ? 'つぎへ' : 'じゅんび できた！'}</button></div></div></main>`;
+    <div class="spacer"></div><div class="acts">${st ? '<button class="ghost" data-act="setprev">もどる</button>' : ''}<button class="big" data-act="setnext">${st < 1 ? 'つぎへ' : 'じゅんび できた！'}</button></div></div></main>`;
   },
   yosou() {
     const t = tri(), p = part();
@@ -374,12 +377,12 @@ const V: Record<string, () => string> = {
       const food = p.map === 'food';
       return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { pred: true, tap: true })}</div><div class="panel">
       <p class="q">${p.q}</p><p class="sub">${food ? 'あつまると おもう えさを タッチしてね。' : 'いくと おもう へやを タッチしてね。'}</p>
-      <p class="err" role="alert">${esc(S.err)}</p><button class="big" data-act="yosouDone">よそう できた！</button>${hint(food ? 'どっちに あつまりそう？' : 'どっちに いきそう？')}</div></main>`;
+      <div class="spacer"></div>${hint(food ? 'どっちに あつまりそう？' : 'どっちに いきそう？')}<p class="err" role="alert">${esc(S.err)}</p><div class="acts"><button class="big${wait(t.predRoom == null)}" data-act="yosouDone">よそう できた！</button></div></div></main>`;
     }
     return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { pred: true, id: 'draw' })}</div><div class="panel">
     <p class="q">${p.q}</p><p class="sub">★から ゆびで なぞろう。なんぼん かいても いいよ。</p>
     <div class="row"><button class="ghost" data-act="undo" data-v="pred">ひとつ もどす</button><button class="ghost" data-act="clear" data-v="pred">ぜんぶ けす</button></div>
-    <p class="err" role="alert">${esc(S.err)}</p><button class="big" data-act="yosouDone">よそう できた！</button>${hint('どこに いきそうかな？')}</div></main>`;
+    <div class="spacer"></div>${hint('どこに いきそうかな？')}<p class="err" role="alert">${esc(S.err)}</p><div class="acts"><button class="big${wait(!t.pred.length)}" data-act="yosouDone">よそう できた！</button></div></div></main>`;
   },
   kansatsu() {
     const p = part();
@@ -395,31 +398,31 @@ const V: Record<string, () => string> = {
     if (isTapRoom(pp)) {  // しめり・いろ：よそう(タップ)と じっさい(タップ)を 自動で くらべる。ちずの へやを押して じっさいを えらび直せる
       const moved = t.resRoom != null;
       return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { pred: true, res: true, tap: true })}</div><div class="panel">
-      <p class="q">よそうは どうだった？</p><p class="sub">くろいわく＝よそう／あおいわく＝じっさい${moved ? '' : '（うごかなかった）'}</p>
+      <p class="q">よそうは どうだった？</p>${legend('よそう', 'じっさい')}
       <p class="sub">じっさいに いった へやを ちずで タッチしてね。</p>
       <div class="row"><button class="chip" data-act="resNone" aria-pressed="${!moved}">うごかなかった</button></div>
       <div class="row">${Object.keys(RATE).map(k => `<button class="chip" data-act="rate" data-v="${k}" aria-pressed="${t.rating === k}">${RATE[k]}</button>`).join('')}</div>
-      <p class="err" role="alert">${esc(S.err)}</p><button class="big" data-act="kekkaNext">つぎへ</button></div></main>`;
+      <div class="spacer"></div><p class="err" role="alert">${esc(S.err)}</p><div class="acts"><button class="big${wait(!t.rating || (pp.map === 'food' && t.outcome === pp.obs[0] && t.resRoom == null))}" data-act="kekkaNext">つぎへ</button></div></div></main>`;
     }
     if (pp.map === 'food') {  // えさ：あつまった えさを ちずで タップ → よそう(くろ)と くらべて自動判定
       const none = t.outcome === pp.obs[1];  // あつまらなかった
       const guide = none ? 'けっか：あつまらなかった' : t.resRoom != null ? `けっか：${pp.rooms[t.resRoom]}に あつまった` : 'あつまった えさを ちずで タッチしてね。';
       return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { pred: true, res: true, tap: true })}</div><div class="panel">
-      <p class="q">よそうは どうだった？</p><p class="sub">くろいわく＝よそう／あおいわく＝あつまった えさ</p>
+      <p class="q">よそうは どうだった？</p>${legend('よそう', 'あつまった えさ')}
       <p class="sub">${guide}</p>
       <div class="row"><button class="chip" data-act="resNone" aria-pressed="${none}">${pp.obs[1]}</button></div>
       <div class="row">${Object.keys(RATE).map(k => `<button class="chip" data-act="rate" data-v="${k}" aria-pressed="${t.rating === k}">${RATE[k]}</button>`).join('')}</div>
-      <p class="err" role="alert">${esc(S.err)}</p><button class="big" data-act="kekkaNext">つぎへ</button></div></main>`;
+      <div class="spacer"></div><p class="err" role="alert">${esc(S.err)}</p><div class="acts"><button class="big${wait(!t.rating || (pp.map === 'food' && t.outcome === pp.obs[0] && t.resRoom == null))}" data-act="kekkaNext">つぎへ</button></div></div></main>`;
     }
     if (!S.cmp) return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { res: true, id: 'draw' })}</div><div class="panel">
       <p class="q">じっさいに とおった みちを なぞろう</p><p class="sub">あおい せんで かこう。もどった ところも そのまま。</p>
       <div class="row"><button class="ghost" data-act="undo" data-v="res">ひとつ もどす</button><button class="ghost" data-act="clear" data-v="res">ぜんぶ けす</button></div>
-      <p class="err" role="alert">${esc(S.err)}</p><button class="big" data-act="resDone">よそうと くらべる</button>${hint('もどった ところも かこう')}</div></main>`;
+      <div class="spacer"></div>${hint('もどった ところも かこう')}<p class="err" role="alert">${esc(S.err)}</p><div class="acts"><button class="big${wait(!t.res.length)}" data-act="resDone">よそうと くらべる</button></div></div></main>`;
     return top(true) + `<main class="stage"><div class="mapbox">${mapSVG(t, { pred: true, res: true })}</div><div class="panel">
-      <p class="q">よそうは どうだった？</p><p class="sub">くろい てんせん＝よそう　あおい せん＝じっさい</p>
+      <p class="q">よそうは どうだった？</p>${legend('よそう', 'じっさい', true)}
       <div class="row">${Object.keys(RATE).map(k => `<button class="chip" data-act="rate" data-v="${k}" aria-pressed="${t.rating === k}">${RATE[k]}</button>`).join('')}</div>
       <div class="row"><button class="ghost" data-act="recmp">せんを かきなおす</button></div>
-      <p class="err" role="alert">${esc(S.err)}</p><button class="big" data-act="kekkaNext">つぎへ</button></div></main>`;
+      <div class="spacer"></div><p class="err" role="alert">${esc(S.err)}</p><div class="acts"><button class="big${wait(!t.rating)}" data-act="kekkaNext">つぎへ</button></div></div></main>`;
   },
   kaeru() {
     const t = tri(), p = part();
@@ -427,8 +430,8 @@ const V: Record<string, () => string> = {
     return top(true) + `<main class="stage"><div class="panel"><p class="sub">${RATE[t.rating]} ひとへ</p><p class="q">${q}<br>なにかを かえて、もう いちど ためそう！</p>${history()}${hint(p.hint)}</div>
     <div class="panel"><p class="q" style="font-size:22px">なにを かえる？（いくつでも）</p><div class="grid2">${p.chg.map((k: string) => `<button class="card${k === p.key ? ' key' : ''}" data-act="chg" data-v="${k}" aria-pressed="${t.changes.includes(k)}">${CHG[k]}</button>`).join('')}</div>
     ${t.changes.includes('own') ? `<input data-field="ownText" placeholder="なにを かえる？" value="${esc(t.ownText)}" aria-label="じぶんで かんがえた こと">` : ''}
-    <p class="err" role="alert">${esc(S.err)}</p><div class="row"><button class="big" data-act="again">これで ためす</button></div>
-    <div class="row"><button class="ghost" data-act="toRec" data-v="understood">わかった きが する！</button><button class="ghost" data-act="toRec" data-v="stop">この パーツは ここまで</button></div></div></main>`;
+    <div class="spacer"></div><p class="err" role="alert">${esc(S.err)}</p><div class="acts"><button class="big${wait(!t.changes.length)}" data-act="again">これで ためす</button></div>
+    <div class="acts"><button class="ghost" data-act="toRec" data-v="understood">わかった きが する！</button><button class="ghost" data-act="toRec" data-v="stop">この パーツは ここまで</button></div></div></main>`;
   },
   junbi() {
     const r = run(), t = tri(), prev = r.trials[r.trials.length - 2], ch = prev ? prev.changes : [];
@@ -443,7 +446,7 @@ const V: Record<string, () => string> = {
     ${tools.length ? `<div class="row">${tools.map(x => `<button class="chip" data-act="jtool" data-v="${x[0]}" aria-pressed="${S.jtool === x[0]}">${x[1]}</button>`).join('')}</div><p class="sub">ちずの ふちの でぐちを タッチしてね。</p>` : ''}
     ${ch.includes('bug') ? `<div class="row">${Object.keys(VARIANT).map(k => `<button class="card" data-act="bug" data-v="${k}" aria-pressed="${t.bug === k}">${bugSVG(46, r.creature, k)}${VARIANT[k]}</button>`).join('')}</div>` : ''}
     ${ch.includes('own') ? `<p class="sub">じぶんで かんがえた こと：${esc(prev.ownText) || '（まだ かいて いないよ）'}</p>` : ''}
-    <div class="spacer"></div><button class="big" data-act="junbiDone">キットも おなじに した！</button></div></main>`;
+    <div class="spacer"></div><div class="acts"><button class="big" data-act="junbiDone">キットも おなじに した！</button></div></div></main>`;
   },
   rec() {
     const r = run(), done = r.trials.filter((t: any) => t.rating);
@@ -461,7 +464,7 @@ const V: Record<string, () => string> = {
     <p class="sub">ちずを みながら、おもいついた ことを はなしてね。せいかいは ないよ。なんかいでも とりなおせるよ。</p>${mic}${clips}
     <textarea data-field="recText" id="ftext" rows="3" placeholder="はなした こと（おとなが かくよう）" aria-label="はなした こと">${esc(r.reflect.text)}</textarea>
     <label class="note">大人のメモ（表情・しぐさ・聞き返したことなど）<input data-field="recNote" value="${esc(r.reflect.note)}"></label>
-    <button class="big" data-act="recDone">きろく できた！</button></div></main>`;
+    <div class="spacer"></div><div class="acts"><button class="big" data-act="recDone">きろく できた！</button></div></div></main>`;
   },
   release() {
     return `<main class="wide"><p class="q" style="font-size:clamp(30px,4vw,42px)">さいごに、いきものを<br>もとの ばしょに かえそう</p>
@@ -579,7 +582,7 @@ function bindDraw(svg: any, arr: any[], color: string | null, width: number, kin
   const pt = (e: PointerEvent) => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return [q.x, q.y]; };
   svg.addEventListener('pointerdown', (e: PointerEvent) => { e.preventDefault(); svg.setPointerCapture(e.pointerId); cur = { c: color || S.memoPen, w: width, p: [pt(e)], t: Date.now() }; arr.push(cur); ink.insertAdjacentHTML('beforeend', poly(cur)); el = ink.lastElementChild; });
   svg.addEventListener('pointermove', (e: PointerEvent) => { if (!cur) return; const p = pt(e), l = cur.p[cur.p.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) < 0.6) return; cur.p.push(p); el.setAttribute('points', cur.p.map((q: any) => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')); });
-  const end = () => { if (cur) { S.err = ''; ev('stroke', { kind, pts: cur.p.length }); } cur = null; };
+  const end = () => { if (cur) { S.err = ''; ev('stroke', { kind, pts: cur.p.length }); if (kind !== 'memo') document.querySelectorAll('.big.wait[data-act=yosouDone],.big.wait[data-act=resDone]').forEach(b => b.classList.remove('wait')); } cur = null; };
   svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
 }
 function go(screen: string) { cancelSpeech(); S.screen = screen; S.err = ''; ev('enter', {}); render(); window.scrollTo(0, 0); }
