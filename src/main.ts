@@ -1,3 +1,4 @@
+import './fonts.css';   // Kiwi Maru（使う字の分だけ。scripts/gen-fonts.mjs で作る）
 import './styles.css';
 import { putAudio, getAudio, deleteAudio, clearAudio, persistStorage, type AudioRecord } from './db';
 import { Recorder, recordingSupported, checkMic } from './recorder';
