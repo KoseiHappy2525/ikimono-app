@@ -166,10 +166,40 @@ function roomsG(t: any, p: any, o: any) {
   });
   return g + (o.bare ? '' : startMark(50, 88));
 }
+// しめり用の地図：実物キット shimeri_3x1（仕切りのない横長トレイ＋中央下の開口）＋ 1×1スタート。
+// 3セル＝ひだり(rooms[0]) / まんなか「みち」(中立) / みぎ(rooms[1])。★は中央下の1×1から入る。
+function trayG(t: any, p: any, o: any) {
+  const ord = t.swap ? [1, 0] : [0, 1];
+  let g = `<rect x="3" y="16" width="94" height="44" rx="5" fill="#c9c9c9"/><rect x="5" y="18" width="90" height="40" rx="3" fill="none" stroke="#b3b3b3" stroke-width="2.5"/>`;
+  const roomCell = (x: number, i: number) =>
+    `<rect x="${x}" y="22" width="24" height="32" rx="3" fill="${p.cols[ord[i]]}"${o.blink ? ' class="blink"' : ''}/>`
+    + `<text x="${x + 12}" y="41" text-anchor="middle" font-size="6.5" font-weight="800" fill="${isDark(p.cols[ord[i]]) ? '#ffffff' : '#222222'}">${p.rooms[ord[i]]}</text>`;
+  g += roomCell(8, 0);                                                            // ひだりの へや
+  g += `<rect x="38" y="22" width="24" height="32" rx="3" fill="#f1f1f1"/><text x="50" y="41" text-anchor="middle" font-size="6" font-weight="700" fill="#8a8a8a">みち</text>`;
+  g += roomCell(68, 1);                                                           // みぎの へや
+  g += `<rect x="38" y="72" width="24" height="22" rx="3" fill="#ffffff" stroke="#b3b3b3" stroke-width="2.5"/>`; // 中央下の 1×1 スタート
+  g += `<rect x="44" y="52" width="12" height="24" fill="#ffffff"/>`;             // 中央の開口→スタートへの通路（壁とタイル上辺を抜く）
+  return g + (o.bare ? '' : startMark(50, 83));
+}
+// しめり じゅんび1/2「おきかた」：4×4グリッドに 3×1トレイ(row1/cols0-2)＋1×1スタート(row2/col1=まんなかの真下)が落ちる。
+function trayOkikataSVG(t: any, p: any) {
+  const C = 25;
+  let grid = '';
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++)
+    grid += `<rect x="${c * C + 1.5}" y="${r * C + 1.5}" width="${C - 3}" height="${C - 3}" rx="3" fill="#ececec"/>`;
+  const ord = t.swap ? [1, 0] : [0, 1];
+  const cell = (cx: number, i: number) =>
+    `<rect x="${cx}" y="28.5" width="20" height="18" rx="2.5" fill="${p.cols[ord[i]]}"/>`
+    + `<text x="${cx + 10}" y="39.5" text-anchor="middle" font-size="4.6" font-weight="800" fill="${isDark(p.cols[ord[i]]) ? '#ffffff' : '#222222'}">${p.rooms[ord[i]]}</text>`;
+  const mid = `<rect x="27.5" y="28.5" width="20" height="18" rx="2.5" fill="#f1f1f1"/><text x="37.5" y="39.5" text-anchor="middle" font-size="4.4" font-weight="700" fill="#8a8a8a">みち</text>`;
+  const tray = `<g class="dropin"><rect x="1.5" y="26.5" width="72" height="22" rx="4" fill="#cfcfcf" stroke="#bdbdbd" stroke-width="1.5"/>${cell(3.5, 0)}${mid}${cell(51.5, 1)}</g>`;
+  const startTile = `<g class="dropin" style="animation-delay:.3s"><rect x="26.5" y="51.5" width="22" height="22" rx="4" fill="#ffffff" stroke="#cbcbcb" stroke-width="2.5"/>${startMark(37.5, 62.5)}</g>`;
+  return `<svg class="map" viewBox="-10 -10 120 120" role="img" aria-label="${p.name}の おきかた">${grid}${tray}${startTile}</svg>`;
+}
 function mapSVG(t: any, o?: any) {
   o = o || {};
   const p = PARTS[o.part || run().part];
-  const base = p.map === 'maze' ? mazeG(t, o) : roomsG(t, p, o);
+  const base = p.map === 'maze' ? mazeG(t, o) : p.map === 'tray' ? trayG(t, p, o) : roomsG(t, p, o);
   let s = '';
   if (o.pred) t.pred.forEach((st: any) => s += poly(st, o.res));
   if (o.res) t.res.forEach((st: any) => s += poly(st));
@@ -223,6 +253,9 @@ const V: Record<string, () => string> = {
     if (p.map === 'maze') {
       // 迷路：4×4グリッドに 3×3迷路＋扉パーツ（でぐち）が落ちてハマる（冊子おきかた）
       dropArt = mazeOkikataSVG(t);
+    } else if (p.map === 'tray') {
+      // しめり：3×1トレイ＋中央下の1×1スタートが落ちてハマる（実物キット shimeri_3x1）
+      dropArt = trayOkikataSVG(t, p);
     } else {
       // 部屋：2部屋モジュール＋スタートタイルがグリッドに落ちてハマる（冊子アートボード8・10）
       dropArt = roomsOkikataSVG(t, p);

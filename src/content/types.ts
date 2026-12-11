@@ -2,7 +2,8 @@
    生き物・パーツの中身は src/content/creatures.ts と parts.ts を編集すれば、
    ロジック（src/main.ts）を触らずに差し替えられる。ここは「どんな項目があるか」の定義。 */
 
-export type MapKind = 'maze' | 'rooms';
+// maze=迷路3×3 / rooms=左右2部屋 / tray=3×1トレイ（しめり。中央下に1×1スタート）
+export type MapKind = 'maze' | 'rooms' | 'tray';
 
 // 「なにを かえる？」の選択肢キー
 //  rot=パーツを まわす / start=スタートを かえる / gate=ふさぐ でぐちを かえる
